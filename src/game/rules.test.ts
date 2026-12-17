@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { GAMEPLAY_TRACKS } from './audio';
 import { DEFAULT_SAVE_DATA, INITIAL_SKILL_RANKS, LEVELS } from './config';
 import { CHAOS_EVENT_CATEGORIES, CHAOS_EVENTS, pickNextChaosEvent } from './events';
@@ -135,7 +137,7 @@ test('quest evaluation detects newly completed contracts and finalizeRunOutcome 
     activeQuests: evalRes.updated,
     waveBanner: null,
     activeEvent: null,
-    musicTrackName: 'La Marche Knafouf',
+    musicTrackName: 'Command March',
   };
 
   const stats = computePlayerStats(INITIAL_SKILL_RANKS);
@@ -176,12 +178,17 @@ test('52 unique loufoque chaos events cover all 8 categories and picker avoids r
   assert.ok(!recent.includes(picked.id), 'Picker should select a non-recent event when available');
 });
 
-test('jukebox provides 5 distinct multi-section gameplay music tracks', () => {
-  assert.equal(GAMEPLAY_TRACKS.length, 5);
+test('jukebox provides 10 distinct gameplay OST tracks served from public/ost', () => {
+  assert.equal(GAMEPLAY_TRACKS.length, 10);
   const trackIds = new Set(GAMEPLAY_TRACKS.map((t) => t.id));
-  assert.equal(trackIds.size, 5);
+  const trackFiles = new Set(GAMEPLAY_TRACKS.map((t) => t.file));
+  assert.equal(trackIds.size, 10);
+  assert.equal(trackFiles.size, 10);
+  const publicDir = fileURLToPath(new URL('../../public/', import.meta.url));
   for (const track of GAMEPLAY_TRACKS) {
-    assert.ok(track.steps.length >= 18, `Track ${track.name} should have rich progression`);
+    assert.ok(track.name.length > 0, 'Track name should not be empty');
+    assert.match(track.file, /^ost\/[a-z0-9-]+\.mp3$/);
+    assert.ok(existsSync(publicDir + track.file), `Missing OST file public/${track.file}`);
   }
 });
 

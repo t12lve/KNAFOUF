@@ -1,268 +1,40 @@
-// Lumina-SFX-inspired Multi-Layer Procedural Web Audio Engine + 5-Track Dynamic Jukebox + Epic Anime Title Score
+// Lumina-SFX-inspired Procedural Web Audio SFX Engine + MP3 Music Jukebox
 // Features:
 // 1. Heavy masculine leather military boot stomps (5-layer regiment cadence: sub heel thump, stiff leather slap, gravel grit, staggered squad echoes, iron shackle clink)
-// 2. Uploaded Title vocal intro MP3 + Unique Epic Anime Taiko/Brass Title Music underscore
-// 3. 5 distinct multi-section gameplay music tracks rotating across levels so gameplay never feels repetitive!
+// 2. Title screen theme: Knafouf_theme.mp3 (public/Knafouf_theme.mp3)
+// 3. 10 gameplay OST tracks from public/ost/ rotating across the 10 levels, with manual track cycling in the HUD
 // 4. Punchy master-compressed SFX for chaos events, swipes, hazard flings, truck horns, UFO beams, wave slams & fever overdrive.
 
-const TITLE_AUDIO_URL = '/assets/aistudio/knafouf_a76a2c04.mp3';
+const BASE_URL = import.meta.env?.BASE_URL ?? '/';
 
-// Step format: [leadFreqHz, bassFreqHz, chordFreqHz, beats, drumFlags (1=kick, 2=snare, 4=hat)]
-type MusicStep = [number, number, number, number, number];
+const encodeAssetPath = (path: string): string =>
+  `${BASE_URL}${path.split('/').map(encodeURIComponent).join('/')}`;
+
+const TITLE_AUDIO_URL = encodeAssetPath('Knafouf_theme.mp3');
 
 export interface MusicTrackDefinition {
   id: string;
   name: string;
-  baseBeatSec: number;
-  feverBeatSec: number;
-  leadWave: OscillatorType;
-  bassWave: OscillatorType;
-  steps: MusicStep[];
+  file: string;
 }
 
-// Track 0: La Marche Knafouf — Extended Marseillaise-inspired heroic brass march + triumphal bridge
-const TRACK_MARSEILLAISE: MusicTrackDefinition = {
-  id: 'marseillaise',
-  name: 'La Marche Knafouf',
-  baseBeatSec: 0.34,
-  feverBeatSec: 0.275,
-  leadWave: 'sawtooth',
-  bassWave: 'triangle',
-  steps: [
-    // Section A: Heroic pickup & call
-    [293.66, 0, 0, 0.35, 2],
-    [293.66, 0, 0, 0.65, 0],
-    [293.66, 146.83, 0, 0.35, 2],
-    [392.0, 196.0, 293.66, 1.0, 1],
-    [392.0, 146.83, 293.66, 1.0, 2],
-    [440.0, 220.0, 329.63, 1.0, 1],
-    [440.0, 146.83, 329.63, 1.0, 2],
-    [587.33, 196.0, 392.0, 1.5, 1 | 4],
-    [493.88, 146.83, 0, 0.5, 2],
-    [392.0, 196.0, 293.66, 0.75, 1],
-    [392.0, 0, 0, 0.25, 2],
-    [493.88, 146.83, 392.0, 0.75, 4],
-    [392.0, 0, 0, 0.25, 2],
-    [329.63, 130.81, 261.63, 1.0, 1],
-    [523.25, 196.0, 329.63, 1.75, 2 | 4],
-    [440.0, 146.83, 0, 0.75, 1],
-    [369.99, 0, 0, 0.25, 2],
-    [392.0, 196.0, 293.66, 1.5, 1 | 2],
-    [0, 146.83, 0, 0.5, 4],
-    // Section B: Rising march counter-melody
-    [392.0, 196.0, 293.66, 0.5, 1],
-    [440.0, 146.83, 329.63, 0.5, 2],
-    [493.88, 196.0, 392.0, 0.5, 1],
-    [523.25, 130.81, 329.63, 1.25, 2 | 4],
-    [587.33, 146.83, 369.99, 0.75, 1],
-    [659.25, 164.81, 392.0, 1.0, 2],
-    [587.33, 146.83, 369.99, 1.0, 1 | 4],
-    [523.25, 130.81, 329.63, 0.75, 2],
-    [493.88, 146.83, 293.66, 0.75, 1],
-    [440.0, 146.83, 293.66, 1.5, 2 | 4],
-    // Section C: Auxiliary drums & brass fanfare bridge
-    [293.66, 146.83, 220.0, 0.5, 1 | 2],
-    [392.0, 196.0, 293.66, 0.5, 2],
-    [493.88, 146.83, 392.0, 0.5, 1 | 4],
-    [587.33, 196.0, 392.0, 1.0, 1 | 2],
-    [783.99, 196.0, 493.88, 1.0, 1 | 4],
-    [659.25, 164.81, 392.0, 0.75, 2],
-    [587.33, 146.83, 369.99, 0.75, 1],
-    [523.25, 130.81, 329.63, 0.75, 2],
-    [440.0, 146.83, 293.66, 0.75, 1 | 2],
-    [392.0, 196.0, 293.66, 1.75, 1 | 2 | 4],
-  ],
-};
-
-// Track 1: Shonen Overdrive — Naruto/Dragon Ball anime battle rock in D minor pentatonic
-const TRACK_SHONEN_ROCK: MusicTrackDefinition = {
-  id: 'shonen_rock',
-  name: 'Shonen Overdrive',
-  baseBeatSec: 0.21,
-  feverBeatSec: 0.175,
-  leadWave: 'square',
-  bassWave: 'sawtooth',
-  steps: [
-    // Riff A (intense driving anime intro)
-    [587.33, 146.83, 293.66, 0.5, 1 | 4],
-    [0, 146.83, 0, 0.5, 4],
-    [659.25, 146.83, 293.66, 0.5, 2 | 4],
-    [698.46, 146.83, 0, 0.5, 1 | 4],
-    [880.0, 174.61, 349.23, 1.0, 1 | 2],
-    [783.99, 174.61, 0, 0.5, 4],
-    [698.46, 164.81, 329.63, 0.5, 2 | 4],
-    [659.25, 130.81, 261.63, 1.0, 1 | 4],
-    [587.33, 116.54, 233.08, 0.5, 2],
-    [523.25, 116.54, 0, 0.5, 1 | 4],
-    [587.33, 130.81, 261.63, 1.0, 2 | 4],
-    [440.0, 130.81, 0, 1.0, 1],
-    // Riff B (soaring DBZ guitar chorus!)
-    [880.0, 116.54, 349.23, 1.0, 1 | 4],
-    [783.99, 116.54, 0, 0.5, 2],
-    [880.0, 130.81, 392.0, 0.5, 1 | 4],
-    [1046.5, 130.81, 392.0, 1.5, 2 | 4],
-    [880.0, 146.83, 440.0, 0.5, 1],
-    [783.99, 146.83, 0, 0.5, 2 | 4],
-    [698.46, 116.54, 349.23, 0.5, 1],
-    [659.25, 116.54, 329.63, 1.0, 2 | 4],
-    [587.33, 130.81, 293.66, 0.5, 1],
-    [659.25, 130.81, 0, 0.5, 2],
-    [698.46, 146.83, 349.23, 1.0, 1 | 2],
-    [880.0, 146.83, 440.0, 1.0, 1 | 4],
-    // Breakdown drum fill + power climb
-    [587.33, 146.83, 0, 0.5, 1 | 2],
-    [659.25, 164.81, 0, 0.5, 2],
-    [698.46, 174.61, 0, 0.5, 1 | 2],
-    [783.99, 196.0, 0, 0.5, 2],
-    [880.0, 220.0, 440.0, 1.0, 1 | 2 | 4],
-    [1174.66, 146.83, 587.33, 1.5, 1 | 4],
-    [0, 146.83, 0, 0.5, 2],
-  ],
-};
-
-// Track 2: French Touch Funk — Bouncy Parisian electro-funk in C minor / Eb major
-const TRACK_FRENCH_FUNK: MusicTrackDefinition = {
-  id: 'french_funk',
-  name: 'French Touch Funk',
-  baseBeatSec: 0.24,
-  feverBeatSec: 0.195,
-  leadWave: 'sawtooth',
-  bassWave: 'square',
-  steps: [
-    [523.25, 130.81, 311.13, 0.5, 1 | 4],
-    [0, 130.81, 0, 0.5, 4],
-    [622.25, 155.56, 392.0, 0.5, 2 | 4],
-    [587.33, 0, 0, 0.5, 4],
-    [523.25, 130.81, 311.13, 0.5, 1 | 4],
-    [466.16, 116.54, 0, 0.5, 4],
-    [392.0, 130.81, 311.13, 1.0, 2 | 4],
-    [466.16, 116.54, 293.66, 0.5, 1 | 4],
-    [523.25, 130.81, 0, 0.5, 4],
-    [622.25, 174.61, 349.23, 0.5, 2 | 4],
-    [698.46, 174.61, 0, 0.5, 4],
-    [783.99, 196.0, 392.0, 1.0, 1 | 4],
-    [698.46, 174.61, 0, 0.5, 2 | 4],
-    [622.25, 155.56, 0, 0.5, 4],
-    // Funky B section filter stabs
-    [783.99, 155.56, 311.13, 0.5, 1 | 4],
-    [783.99, 155.56, 0, 0.5, 4],
-    [698.46, 174.61, 349.23, 0.5, 2 | 4],
-    [622.25, 174.61, 0, 0.5, 4],
-    [523.25, 130.81, 311.13, 0.5, 1 | 4],
-    [622.25, 155.56, 0, 0.5, 4],
-    [698.46, 174.61, 349.23, 1.0, 2 | 4],
-    [932.33, 196.0, 466.16, 0.75, 1 | 4],
-    [783.99, 174.61, 0, 0.75, 2 | 4],
-    [622.25, 155.56, 311.13, 0.5, 1],
-    [523.25, 130.81, 311.13, 1.0, 2 | 4],
-  ],
-};
-
-// Track 3: Poursuite Synthwave — 80s arcade turbo chase in A minor
-const TRACK_SYNTHWAVE: MusicTrackDefinition = {
-  id: 'synthwave',
-  name: 'Poursuite Turbo 84',
-  baseBeatSec: 0.22,
-  feverBeatSec: 0.18,
-  leadWave: 'sawtooth',
-  bassWave: 'sawtooth',
-  steps: [
-    [440.0, 110.0, 261.63, 0.5, 1 | 4],
-    [523.25, 110.0, 0, 0.5, 4],
-    [659.25, 110.0, 329.63, 0.5, 2 | 4],
-    [523.25, 110.0, 0, 0.5, 4],
-    [783.99, 87.31, 261.63, 1.0, 1 | 4],
-    [659.25, 87.31, 0, 0.5, 2 | 4],
-    [587.33, 98.0, 293.66, 0.5, 4],
-    [659.25, 98.0, 293.66, 1.0, 1 | 4],
-    [523.25, 98.0, 0, 0.5, 2 | 4],
-    [493.88, 82.41, 246.94, 0.5, 4],
-    [440.0, 110.0, 261.63, 1.0, 1 | 2],
-    [0, 110.0, 0, 0.5, 4],
-    [659.25, 110.0, 0, 0.5, 4],
-    // Soaring synth lead lift
-    [880.0, 87.31, 349.23, 1.0, 1 | 4],
-    [783.99, 87.31, 0, 0.5, 2 | 4],
-    [659.25, 130.81, 329.63, 0.5, 4],
-    [783.99, 130.81, 329.63, 1.0, 1 | 4],
-    [659.25, 98.0, 293.66, 0.5, 2 | 4],
-    [587.33, 98.0, 0, 0.5, 4],
-    [523.25, 110.0, 261.63, 0.5, 1 | 4],
-    [587.33, 110.0, 0, 0.5, 4],
-    [659.25, 82.41, 329.63, 1.0, 2 | 4],
-    [880.0, 110.0, 440.0, 1.0, 1 | 2 | 4],
-  ],
-};
-
-// Track 4: Apothéose Impériale — Grand orchestral-metal boss anthem in E minor -> G major
-const TRACK_APOTHEOSIS: MusicTrackDefinition = {
-  id: 'apotheosis',
-  name: 'Apothéose Impériale',
-  baseBeatSec: 0.25,
-  feverBeatSec: 0.2,
-  leadWave: 'sawtooth',
-  bassWave: 'sawtooth',
-  steps: [
-    [329.63, 82.41, 246.94, 0.5, 1 | 2],
-    [329.63, 82.41, 0, 0.5, 4],
-    [493.88, 82.41, 329.63, 1.0, 1 | 4],
-    [440.0, 98.0, 293.66, 0.5, 2],
-    [392.0, 98.0, 0, 0.5, 4],
-    [493.88, 130.81, 329.63, 1.0, 1 | 2],
-    [587.33, 146.83, 369.99, 1.0, 1 | 4],
-    [659.25, 164.81, 392.0, 1.5, 1 | 2 | 4],
-    [587.33, 146.83, 0, 0.5, 2],
-    [783.99, 196.0, 493.88, 1.0, 1 | 4],
-    [739.99, 146.83, 440.0, 0.5, 2],
-    [659.25, 130.81, 392.0, 0.5, 1 | 4],
-    [587.33, 146.83, 369.99, 1.0, 2 | 4],
-    // Grand Marseillaise-infused brass finale chord!
-    [587.33, 146.83, 293.66, 0.35, 2],
-    [587.33, 146.83, 0, 0.35, 2],
-    [783.99, 196.0, 493.88, 1.0, 1 | 2 | 4],
-    [880.0, 220.0, 523.25, 1.0, 1 | 4],
-    [1174.66, 196.0, 587.33, 1.5, 1 | 2 | 4],
-    [987.77, 146.83, 493.88, 0.5, 2],
-    [783.99, 196.0, 392.0, 1.5, 1 | 2 | 4],
-  ],
-};
-
+// In-game OST (sources in ost/, copies served from public/ost/).
 export const GAMEPLAY_TRACKS: MusicTrackDefinition[] = [
-  TRACK_MARSEILLAISE,
-  TRACK_SHONEN_ROCK,
-  TRACK_FRENCH_FUNK,
-  TRACK_SYNTHWAVE,
-  TRACK_APOTHEOSIS,
-];
-
-// Unique Epic Anime Taiko + Heroic Brass Title Screen Score (E minor -> D -> C -> B7 epic chord progression)
-const TITLE_EPIC_SEQUENCE: MusicStep[] = [
-  [329.63, 82.41, 246.94, 1.0, 1 | 2],
-  [392.0, 82.41, 246.94, 0.5, 1],
-  [493.88, 82.41, 329.63, 1.5, 1 | 4],
-  [440.0, 73.42, 293.66, 1.0, 1 | 2],
-  [392.0, 73.42, 293.66, 0.5, 4],
-  [587.33, 73.42, 369.99, 1.5, 1 | 2],
-  [523.25, 65.41, 329.63, 1.0, 1 | 4],
-  [493.88, 65.41, 329.63, 0.5, 2],
-  [659.25, 65.41, 392.0, 1.5, 1 | 2 | 4],
-  [587.33, 61.74, 369.99, 0.75, 1 | 2],
-  [493.88, 61.74, 311.13, 0.75, 2],
-  [739.99, 61.74, 493.88, 1.5, 1 | 2 | 4],
-  // Shonen heroic climax!
-  [659.25, 82.41, 392.0, 0.5, 1 | 2],
-  [783.99, 82.41, 493.88, 0.5, 1],
-  [987.77, 82.41, 659.25, 1.5, 1 | 2 | 4],
-  [880.0, 73.42, 587.33, 0.5, 2],
-  [783.99, 65.41, 523.25, 1.0, 1 | 4],
-  [659.25, 61.74, 493.88, 1.5, 1 | 2],
+  { id: 'command_march', name: 'Command March', file: 'ost/command-march.mp3' },
+  { id: 'desert_march', name: 'Desert March', file: 'ost/desert-march.mp3' },
+  { id: 'highland_march', name: 'Highland March', file: 'ost/highland-march.mp3' },
+  { id: 'iron_cadence', name: 'Iron Cadence', file: 'ost/iron-cadence.mp3' },
+  { id: 'iron_march', name: 'Iron March', file: 'ost/iron-march.mp3' },
+  { id: 'iron_march_ii', name: 'Iron March II', file: 'ost/iron-march-2.mp3' },
+  { id: 'iron_vanguard', name: 'Iron Vanguard', file: 'ost/iron-vanguard.mp3' },
+  { id: 'iron_vanguard_ii', name: 'Iron Vanguard II', file: 'ost/iron-vanguard-2.mp3' },
+  { id: 'steel_march', name: 'Steel March', file: 'ost/steel-march.mp3' },
+  { id: 'tactical_advance', name: 'Tactical Advance', file: 'ost/tactical-advance.mp3' },
 ];
 
 class KnafoufAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private musicBus: GainNode | null = null;
-  private musicEchoSend: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
@@ -276,32 +48,30 @@ class KnafoufAudioEngine {
   private feverBeatStep = 0;
   private lastAbsorbSoundTime = 0;
 
-  // Title MP3 vocal clip state
+  // Title screen theme (Knafouf_theme.mp3)
   private titleAudio: HTMLAudioElement | null = null;
   private titleAudioWanted = false;
-  private titleAudioStarted = false;
-  private titleMusicIdx = 0;
-  private titleMusicTimer = 0;
 
-  // Multi-track gameplay music state
+  // In-game OST playback (ost/*.mp3)
   private activeTrackIndex = 0;
-  private musicStepIdx = 0;
-  private musicStepTimer = 0;
+  private gameplayAudio: HTMLAudioElement | null = null;
+  private gameplayAudioTrackIndex = -1;
+  private gameplayMusicWanted = false;
+  private gameplayMusicPaused = false;
 
   private computeMasterTarget(): number {
     return this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol)) * 0.74;
-  }
-
-  private computeMusicTarget(): number {
-    return Math.max(0, Math.min(1, this.musicVol)) * 0.96;
   }
 
   private computeSfxTarget(): number {
     return Math.max(0, Math.min(1, this.sfxVol)) * 0.55;
   }
 
-  private computeVoiceTarget(): number {
-    return Math.max(0, Math.min(1, this.masterVol * this.voiceVol * 0.54));
+  private computeHtmlMusicVolume(): number {
+    if (this.muted) return 0;
+    const master = Math.max(0, Math.min(1, this.masterVol));
+    const music = Math.max(0, Math.min(1, this.musicVol));
+    return master * music;
   }
 
   public unlock(): void {
@@ -326,34 +96,10 @@ class KnafoufAudioEngine {
       this.masterGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
       this.masterGain.gain.linearRampToValueAtTime(targetMaster, this.ctx.currentTime + 0.18);
 
-      // Dedicated Music Bus (prominent, rich & front-and-center!) + warm hall echo send
-      this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.setValueAtTime(this.computeMusicTarget(), this.ctx.currentTime);
-
-      const delay = this.ctx.createDelay(0.5);
-      delay.delayTime.setValueAtTime(0.165, this.ctx.currentTime);
-      const delayFilter = this.ctx.createBiquadFilter();
-      delayFilter.type = 'lowpass';
-      delayFilter.frequency.setValueAtTime(2200, this.ctx.currentTime);
-      const delayFeedback = this.ctx.createGain();
-      delayFeedback.gain.setValueAtTime(0.24, this.ctx.currentTime);
-      const delayWet = this.ctx.createGain();
-      delayWet.gain.setValueAtTime(0.24, this.ctx.currentTime);
-
-      this.musicEchoSend = this.ctx.createGain();
-      this.musicEchoSend.gain.setValueAtTime(1.0, this.ctx.currentTime);
-      this.musicEchoSend.connect(delay);
-      delay.connect(delayFilter);
-      delayFilter.connect(delayFeedback);
-      delayFeedback.connect(delay);
-      delayFilter.connect(delayWet);
-      delayWet.connect(this.musicBus);
-
-      // Dedicated SFX Bus (calibrated below Music Bus so boots & pops NEVER drown out the score!)
+      // Dedicated SFX Bus (boots, impacts, UI & event sounds)
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.gain.setValueAtTime(this.computeSfxTarget(), this.ctx.currentTime);
 
-      this.musicBus.connect(this.masterGain);
       this.sfxBus.connect(this.masterGain);
       this.masterGain.connect(compressor);
       compressor.connect(this.ctx.destination);
@@ -367,30 +113,6 @@ class KnafoufAudioEngine {
 
   private get output(): AudioNode {
     return this.sfxBus ?? this.masterGain ?? this.ctx!.destination;
-  }
-
-  private get musicOutput(): AudioNode {
-    return this.musicBus ?? this.masterGain ?? this.ctx!.destination;
-  }
-
-  public getMixDiagnostics(): {
-    contextState: string;
-    musicBusGain: number;
-    sfxBusGain: number;
-    masterGain: number;
-    activeTrack: string;
-    musicStepIdx: number;
-    titleMusicIdx: number;
-  } {
-    return {
-      contextState: this.ctx?.state ?? 'uninitialized',
-      musicBusGain: this.musicBus?.gain.value ?? 0,
-      sfxBusGain: this.sfxBus?.gain.value ?? 0,
-      masterGain: this.masterGain?.gain.value ?? 0,
-      activeTrack: this.getActiveTrackName(),
-      musicStepIdx: this.musicStepIdx,
-      titleMusicIdx: this.titleMusicIdx,
-    };
   }
 
   public applyAudioSettings(opts: {
@@ -412,20 +134,22 @@ class KnafoufAudioEngine {
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setTargetAtTime(this.computeMasterTarget(), now, 0.03);
       }
-      if (this.musicBus) {
-        this.musicBus.gain.cancelScheduledValues(now);
-        this.musicBus.gain.setTargetAtTime(this.computeMusicTarget(), now, 0.03);
-      }
       if (this.sfxBus) {
         this.sfxBus.gain.cancelScheduledValues(now);
         this.sfxBus.gain.setTargetAtTime(this.computeSfxTarget(), now, 0.03);
       }
     }
 
-    if (this.titleAudio) {
-      const voiceTarget = this.computeVoiceTarget();
-      this.titleAudio.volume = voiceTarget;
-      this.titleAudio.muted = this.muted || voiceTarget <= 0.001;
+    const musicVolume = this.computeHtmlMusicVolume();
+    for (const el of [this.titleAudio, this.gameplayAudio]) {
+      if (!el) continue;
+      el.volume = musicVolume;
+      el.muted = this.muted || musicVolume <= 0.001;
+    }
+    // Reprend la lecture après une réactivation du son.
+    this.playGameplayAudio();
+    if (this.titleAudioWanted && this.titleAudio && this.titleAudio.paused) {
+      this.startTitleAudio(false);
     }
   }
 
@@ -448,12 +172,20 @@ class KnafoufAudioEngine {
     if (!this.titleAudio) {
       const el = new Audio(TITLE_AUDIO_URL);
       el.preload = 'auto';
-      const voiceTarget = this.computeVoiceTarget();
-      el.volume = voiceTarget;
-      el.muted = this.muted || voiceTarget <= 0.001;
+      el.loop = true;
       this.titleAudio = el;
     }
     return this.titleAudio;
+  }
+
+  private playElement(el: HTMLAudioElement): void {
+    const volume = this.computeHtmlMusicVolume();
+    el.volume = volume;
+    el.muted = this.muted || volume <= 0.001;
+    const p = el.play();
+    if (p && typeof p.then === 'function') {
+      p.catch(() => {});
+    }
   }
 
   public startTitleAudio(forceRestart = false): void {
@@ -462,63 +194,112 @@ class KnafoufAudioEngine {
     this.titleAudioWanted = true;
     if (forceRestart) {
       el.currentTime = 0;
-      this.titleAudioStarted = false;
-      this.titleMusicIdx = 0;
-      this.titleMusicTimer = 0;
     }
-    if (this.muted) return;
-    if (!forceRestart && this.titleAudioStarted && !el.paused) return;
-
-    const voiceTarget = this.computeVoiceTarget();
-    el.volume = voiceTarget;
-    el.muted = this.muted || voiceTarget <= 0.001;
-    const p = el.play();
-    if (p && typeof p.then === 'function') {
-      p.then(() => {
-        this.titleAudioStarted = true;
-      }).catch(() => {
-        this.titleAudioStarted = false;
-      });
-    } else {
-      this.titleAudioStarted = true;
+    if (this.muted) {
+      el.muted = true;
+      return;
     }
+    if (!forceRestart && !el.paused) return;
+    this.playElement(el);
   }
 
   public tryResumePendingTitleAudio(): void {
-    if (!this.titleAudioWanted || this.muted || this.titleAudioStarted) return;
-    this.startTitleAudio(false);
+    if (!this.titleAudioWanted || this.muted) return;
+    const el = this.titleAudio;
+    if (el && el.paused) this.startTitleAudio(false);
+  }
+
+  public tryResumePendingAudio(): void {
+    this.tryResumePendingTitleAudio();
+    this.playGameplayAudio();
   }
 
   public stopTitleAudio(): void {
     this.titleAudioWanted = false;
-    this.titleAudioStarted = false;
     if (this.titleAudio) {
       this.titleAudio.pause();
       this.titleAudio.currentTime = 0;
     }
   }
 
+  private ensureGameplayAudio(trackIndex: number): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    const track = GAMEPLAY_TRACKS[trackIndex];
+    if (!track) return null;
+    if (!this.gameplayAudio) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.loop = true;
+      this.gameplayAudio = el;
+    }
+    if (this.gameplayAudioTrackIndex !== trackIndex) {
+      this.gameplayAudioTrackIndex = trackIndex;
+      this.gameplayAudio.src = encodeAssetPath(track.file);
+      this.gameplayAudio.load();
+    }
+    return this.gameplayAudio;
+  }
+
+  private playGameplayAudio(): void {
+    const el = this.gameplayAudio;
+    if (!el || !this.gameplayMusicWanted || this.gameplayMusicPaused) return;
+    const volume = this.computeHtmlMusicVolume();
+    if (this.muted || volume <= 0.001) return;
+    if (!el.paused) return;
+    this.playElement(el);
+  }
+
+  private startGameplayTrack(trackIndex: number): void {
+    this.gameplayMusicWanted = true;
+    this.gameplayMusicPaused = false;
+    const el = this.ensureGameplayAudio(trackIndex);
+    if (!el) return;
+    try {
+      el.currentTime = 0;
+    } catch {
+      // Média pas encore chargé : la lecture démarre au début.
+    }
+    this.playGameplayAudio();
+  }
+
   public selectTrackForLevel(levelId: number): MusicTrackDefinition {
     this.activeTrackIndex = ((levelId - 1) % GAMEPLAY_TRACKS.length + GAMEPLAY_TRACKS.length) % GAMEPLAY_TRACKS.length;
-    this.musicStepIdx = 0;
-    this.musicStepTimer = 0;
+    this.startGameplayTrack(this.activeTrackIndex);
     return GAMEPLAY_TRACKS[this.activeTrackIndex];
   }
 
   public cycleNextTrack(): MusicTrackDefinition {
     this.activeTrackIndex = (this.activeTrackIndex + 1) % GAMEPLAY_TRACKS.length;
-    this.musicStepIdx = 0;
-    this.musicStepTimer = 0;
+    this.startGameplayTrack(this.activeTrackIndex);
     return GAMEPLAY_TRACKS[this.activeTrackIndex];
   }
 
   public getActiveTrackName(): string {
-    return GAMEPLAY_TRACKS[this.activeTrackIndex]?.name ?? 'La Marche Knafouf';
+    return GAMEPLAY_TRACKS[this.activeTrackIndex]?.name ?? GAMEPLAY_TRACKS[0].name;
+  }
+
+  public setGameplayMusicPaused(paused: boolean): void {
+    this.gameplayMusicPaused = paused;
+    const el = this.gameplayAudio;
+    if (!el) return;
+    if (paused) {
+      el.pause();
+    } else {
+      this.playGameplayAudio();
+    }
+  }
+
+  public stopGameplayMusic(): void {
+    this.gameplayMusicWanted = false;
+    this.gameplayMusicPaused = false;
+    if (this.gameplayAudio) {
+      this.gameplayAudio.pause();
+      this.gameplayAudio.currentTime = 0;
+    }
   }
 
   public resetMusic(): void {
-    this.musicStepIdx = 0;
-    this.musicStepTimer = 0;
+    this.stopGameplayMusic();
   }
 
   private createNoiseBuffer(): void {
@@ -534,270 +315,6 @@ class KnafoufAudioEngine {
 
   private ready(): boolean {
     return !this.muted && this.ctx !== null && this.ctx.state === 'running';
-  }
-
-  /**
-   * Rich 3-voice detuned brass/supersaw synth note routed to dedicated Music Bus + hall echo send.
-   */
-  private playMusicLeadVoice(
-    freq: number,
-    now: number,
-    noteSec: number,
-    wave: OscillatorType,
-    volume: number,
-    bright: boolean,
-  ): void {
-    if (!this.ctx || freq <= 0) return;
-
-    const oscA = this.ctx.createOscillator();
-    const oscB = this.ctx.createOscillator();
-    const oscSub = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    oscA.type = wave;
-    oscB.type = wave === 'square' ? 'sawtooth' : wave;
-    oscSub.type = 'triangle';
-
-    oscA.frequency.setValueAtTime(freq * 0.996, now);
-    oscB.frequency.setValueAtTime(freq * 1.0055, now);
-    oscSub.frequency.setValueAtTime(bright ? freq * 2 : freq * 0.5, now);
-
-    // Expressive brass-horn filter swell
-    filter.type = 'lowpass';
-    filter.Q.setValueAtTime(1.8, now);
-    filter.frequency.setValueAtTime(bright ? 950 : 680, now);
-    filter.frequency.exponentialRampToValueAtTime(bright ? 3600 : 2850, now + 0.035);
-    filter.frequency.exponentialRampToValueAtTime(bright ? 1650 : 1250, now + Math.max(0.08, noteSec * 0.9));
-
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.016);
-    gain.gain.setValueAtTime(volume * 0.86, now + Math.max(0.03, noteSec * 0.72));
-    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.05, noteSec * 0.98));
-
-    oscA.connect(filter);
-    oscB.connect(filter);
-    oscSub.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.musicOutput);
-    if (this.musicEchoSend) {
-      gain.connect(this.musicEchoSend);
-    }
-
-    const stopAt = now + noteSec + 0.02;
-    oscA.start(now);
-    oscB.start(now);
-    oscSub.start(now);
-    oscA.stop(stopAt);
-    oscB.stop(stopAt);
-    oscSub.stop(stopAt);
-  }
-
-  /**
-   * Warm 2-note orchestral harmony pad (root + fifth) routed to Music Bus.
-   */
-  private playMusicChordPad(chordFreq: number, now: number, noteSec: number, volume: number): void {
-    if (!this.ctx || chordFreq <= 0) return;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1750, now);
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.08, noteSec * 0.95));
-
-    [1.0, 1.498].forEach((ratio) => {
-      if (!this.ctx) return;
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(chordFreq * ratio, now);
-      osc.connect(filter);
-      osc.start(now);
-      osc.stop(now + noteSec + 0.02);
-    });
-
-    filter.connect(gain);
-    gain.connect(this.musicOutput);
-  }
-
-  /**
-   * Fat layered sub + mid bassline routed to Music Bus.
-   */
-  private playMusicBassVoice(
-    bassFreq: number,
-    now: number,
-    noteSec: number,
-    wave: OscillatorType,
-    volume: number,
-  ): void {
-    if (!this.ctx || bassFreq <= 0) return;
-
-    const sub = this.ctx.createOscillator();
-    const mid = this.ctx.createOscillator();
-    const bFilter = this.ctx.createBiquadFilter();
-    const bGain = this.ctx.createGain();
-
-    sub.type = 'sine';
-    mid.type = wave;
-    sub.frequency.setValueAtTime(bassFreq, now);
-    mid.frequency.setValueAtTime(bassFreq * 2, now);
-
-    bFilter.type = 'lowpass';
-    bFilter.frequency.setValueAtTime(640, now);
-
-    const dur = Math.min(0.32, Math.max(0.11, noteSec * 0.9));
-    bGain.gain.setValueAtTime(0.001, now);
-    bGain.gain.linearRampToValueAtTime(volume, now + 0.01);
-    bGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-    sub.connect(bGain);
-    mid.connect(bFilter);
-    bFilter.connect(bGain);
-    bGain.connect(this.musicOutput);
-
-    sub.start(now);
-    mid.start(now);
-    sub.stop(now + dur + 0.02);
-    mid.stop(now + dur + 0.02);
-  }
-
-  /**
-   * Unique & Epic WWII-Military Anime Taiko/Brass Title Screen Score!
-   * Ducks gracefully to 52% while the user's uploaded intro MP3 plays, then swells to 100%.
-   */
-  public tickTitleEpicMusic(dt: number): void {
-    if (!this.ready() || !this.ctx) return;
-    this.titleMusicTimer -= dt;
-    if (this.titleMusicTimer > 0) return;
-
-    const [leadFreq, bassFreq, chordFreq, beats, drumFlags] =
-      TITLE_EPIC_SEQUENCE[this.titleMusicIdx % TITLE_EPIC_SEQUENCE.length];
-    this.titleMusicIdx = (this.titleMusicIdx + 1) % TITLE_EPIC_SEQUENCE.length;
-
-    const noteSec = beats * 0.34;
-    this.titleMusicTimer = noteSec;
-    const now = this.ctx.currentTime;
-
-    const mp3Active = this.titleAudio !== null && !this.titleAudio.paused && !this.titleAudio.ended;
-    const duck = mp3Active ? 0.52 : 1.0;
-
-    if (leadFreq > 0) {
-      this.playMusicLeadVoice(leadFreq, now, noteSec, 'sawtooth', 0.24 * duck, false);
-    }
-    if (chordFreq > 0) {
-      this.playMusicChordPad(chordFreq, now, noteSec, 0.14 * duck);
-    }
-    if (bassFreq > 0) {
-      this.playMusicBassVoice(bassFreq, now, noteSec, 'sawtooth', 0.28 * duck);
-    }
-
-    this.triggerDrumFlags(drumFlags, now, 0.95 * duck);
-  }
-
-  /**
-   * Ticks the active track from the 5-track dynamic gameplay jukebox on the dedicated Music Bus.
-   */
-  public tickGameplayMusic(dt: number, feverActive: boolean): void {
-    if (!this.ready() || !this.ctx) return;
-
-    const track = GAMEPLAY_TRACKS[this.activeTrackIndex] ?? TRACK_MARSEILLAISE;
-    const beatDuration = feverActive ? track.feverBeatSec : track.baseBeatSec;
-    this.musicStepTimer -= dt;
-    if (this.musicStepTimer > 0) return;
-
-    const [leadFreq, bassFreq, chordFreq, beats, drumFlags] =
-      track.steps[this.musicStepIdx % track.steps.length];
-    this.musicStepIdx = (this.musicStepIdx + 1) % track.steps.length;
-    const noteSec = beats * beatDuration;
-    this.musicStepTimer = noteSec;
-
-    const now = this.ctx.currentTime;
-
-    if (leadFreq > 0) {
-      this.playMusicLeadVoice(
-        leadFreq,
-        now,
-        noteSec,
-        track.leadWave,
-        feverActive ? 0.29 : 0.24,
-        feverActive,
-      );
-    }
-
-    if (chordFreq > 0) {
-      this.playMusicChordPad(chordFreq, now, noteSec, feverActive ? 0.17 : 0.135);
-    }
-
-    if (bassFreq > 0) {
-      this.playMusicBassVoice(bassFreq, now, noteSec, track.bassWave, feverActive ? 0.30 : 0.26);
-    }
-
-    this.triggerDrumFlags(drumFlags, now, feverActive ? 1.15 : 0.95);
-  }
-
-  private triggerDrumFlags(flags: number, now: number, scale: number): void {
-    if (!this.ctx) return;
-
-    // Bit 1: Punchy Military Kick / Taiko routed to Music Bus
-    if (flags & 1) {
-      const kick = this.ctx.createOscillator();
-      const kGain = this.ctx.createGain();
-      kick.type = 'sine';
-      kick.frequency.setValueAtTime(148, now);
-      kick.frequency.exponentialRampToValueAtTime(40, now + 0.095);
-      kGain.gain.setValueAtTime(0.32 * scale, now);
-      kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      kick.connect(kGain);
-      kGain.connect(this.musicOutput);
-      kick.start(now);
-      kick.stop(now + 0.13);
-    }
-
-    // Bit 2: Crisp Military Field Snare (shell body + tight snares)
-    if ((flags & 2) && this.noiseBuffer) {
-      const body = this.ctx.createOscillator();
-      const bodyGain = this.ctx.createGain();
-      body.type = 'triangle';
-      body.frequency.setValueAtTime(210, now);
-      body.frequency.exponentialRampToValueAtTime(125, now + 0.045);
-      bodyGain.gain.setValueAtTime(0.14 * scale, now);
-      bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-      body.connect(bodyGain);
-      bodyGain.connect(this.musicOutput);
-      body.start(now);
-      body.stop(now + 0.06);
-
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(2350, now);
-      bp.Q.setValueAtTime(1.2, now);
-      const sGain = this.ctx.createGain();
-      sGain.gain.setValueAtTime(0.16 * scale, now);
-      sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      src.connect(bp);
-      bp.connect(sGain);
-      sGain.connect(this.musicOutput);
-      src.start(now, Math.random() * 0.6, 0.09);
-    }
-
-    // Bit 4: Tight Hi-Hat
-    if ((flags & 4) && this.noiseBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const hp = this.ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(6800, now);
-      const hGain = this.ctx.createGain();
-      hGain.gain.setValueAtTime(0.08 * scale, now);
-      hGain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
-      src.connect(hp);
-      hp.connect(hGain);
-      hGain.connect(this.musicOutput);
-      src.start(now, Math.random() * 0.7, 0.04);
-    }
   }
 
   /**

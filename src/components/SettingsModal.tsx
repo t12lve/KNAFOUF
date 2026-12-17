@@ -154,13 +154,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 disabledVisual={muted}
                 onChange={(v) => onUpdateSettings({ sfxVolume: v })}
               />
-              <VolumeSliderRow
-                id="setting-vol-voice"
-                label="Voix d’intro"
-                value={settings.voiceVolume}
-                disabledVisual={muted}
-                onChange={(v) => onUpdateSettings({ voiceVolume: v })}
-              />
             </div>
           </section>
 

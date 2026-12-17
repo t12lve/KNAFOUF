@@ -1114,6 +1114,7 @@ export class KnafoufEngine {
 
   public setShowcaseMode(level: LevelConfig): void {
     this.mode = 'showcase';
+    audioEngine.stopGameplayMusic();
     this.clearHazards();
     this.activeEvent = null;
     this.activeEventTimer = 0;
@@ -1216,9 +1217,11 @@ export class KnafoufEngine {
       this.mode = 'paused';
       this.keysHeld.clear();
       this.pointerDown = false;
+      audioEngine.setGameplayMusicPaused(true);
     } else if (this.mode === 'paused' && !paused) {
       this.mode = 'playing';
       this.lastTimeMs = performance.now();
+      audioEngine.setGameplayMusicPaused(false);
     }
   }
 
@@ -1903,6 +1906,7 @@ export class KnafoufEngine {
       this.endDelayTimer -= dt;
       if (this.endDelayTimer <= 0) {
         this.mode = 'ended';
+        audioEngine.stopGameplayMusic();
         const snap = this.buildHudSnapshot();
         this.callbacks.onHudUpdate(snap);
         this.callbacks.onRunEnd(this.pendingVictory, snap, this.runElapsed);
@@ -2071,13 +2075,11 @@ export class KnafoufEngine {
     this.updateCameraShake(dt);
     this.updateSwipeTrailMesh();
 
-    // Audio ticks: Title epic music + marching boots vs Gameplay 5-track jukebox + regiment boots
+    // Audio ticks: marching boots (title theme and in-game OST play as MP3 loops)
     if (this.mode === 'showcase') {
-      audioEngine.tickTitleEpicMusic(dt);
       audioEngine.tickMarchingBoots(simDt, this.countActiveZemmings(), false, 0.42);
     } else if (this.mode === 'playing') {
       audioEngine.tickMarchingBoots(simDt, this.countActiveZemmings(), this.feverActive, 1.0);
-      audioEngine.tickGameplayMusic(simDt, this.feverActive);
 
       // Defeat check if flowHealth hits 0
       if (this.flowHealth <= 0 && this.endDelayTimer < 0) {
@@ -2864,6 +2866,7 @@ export class KnafoufEngine {
   };
 
   public dispose(): void {
+    audioEngine.stopGameplayMusic();
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);

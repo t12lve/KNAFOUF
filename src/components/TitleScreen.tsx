@@ -95,11 +95,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               e.currentTarget.blur();
               onReplayTitleAudio();
             }}
-            aria-label="Rejouer le son d’intro"
+            aria-label="Rejouer la musique du titre"
             className="arcade-btn hud-anchor h-9 px-2.5 flex items-center justify-center gap-1.5 text-xs font-arcade font-bold text-[#e8cb7d] cursor-pointer whitespace-nowrap"
           >
             <RotateCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            Intro
+            Thème
           </button>
 
           <button

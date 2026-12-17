@@ -5,7 +5,7 @@ import { OutcomeModal, PauseModal } from './components/ResultModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SkillTreeModal } from './components/SkillTreeModal';
 import { TitleScreen } from './components/TitleScreen';
-import { audioEngine } from './game/audio';
+import { audioEngine, GAMEPLAY_TRACKS } from './game/audio';
 import { DEFAULT_GAME_SETTINGS, LEVELS } from './game/config';
 import { KnafoufEngine } from './game/engine';
 import {
@@ -53,7 +53,7 @@ const INITIAL_HUD: RunHudSnapshot = {
   activeQuests: [],
   waveBanner: null,
   activeEvent: null,
-  musicTrackName: 'La Marche Knafouf',
+  musicTrackName: GAMEPLAY_TRACKS[0].name,
 };
 
 export default function App() {
@@ -141,9 +141,7 @@ export default function App() {
   useEffect(() => {
     const unlockAny = () => {
       audioEngine.unlock();
-      if (screenRef.current === 'title') {
-        audioEngine.tryResumePendingTitleAudio();
-      }
+      audioEngine.tryResumePendingAudio();
     };
     window.addEventListener('pointerdown', unlockAny, { passive: true });
     window.addEventListener('keydown', unlockAny, { passive: true });
@@ -153,7 +151,7 @@ export default function App() {
     };
   }, []);
 
-  // Play/stop uploaded Title MP3 cleanly based on active screen
+  // Play/stop the title theme cleanly based on active screen
   useEffect(() => {
     if (screen === 'title') {
       audioEngine.startTitleAudio(false);
