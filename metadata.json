@@ -1,0 +1,6 @@
+{
+  "name": "KNAFOUF",
+  "description": "Jeu d'arcade vertical 3D en Three.js sprite-stacking : guidez des hordes de Zemmings vers la géante, écartez tempêtes, camions et OVNI, et débloquez talents et quêtes ReconCOIN sur 10 niveaux.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

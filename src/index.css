@@ -1,0 +1,279 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    touch-action: none;
+    background-color: #0b0e0a;
+    color: #ebe4d1;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: 'Bungee', 'Chakra Petch', sans-serif;
+}
+
+.font-arcade {
+  font-family: 'Chakra Petch', sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.arcade-stroke {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #090b08;
+  text-shadow: 0 2px 0 #090b08;
+}
+
+.arcade-stroke-sm {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.8px #090b08;
+  text-shadow: 0 1.5px 0 #090b08;
+}
+
+@layer components {
+  .safe-top {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+  }
+
+  .safe-bottom {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  /* Matte riveted steel military panel (sharp 2px max corners, zero bubble slop) */
+  .mil-panel {
+    background: #171c15;
+    border: 1.5px solid #3f4a39;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 rgba(235, 228, 209, 0.08),
+      0 3px 0 #080a07;
+  }
+
+  .mil-inset {
+    background: #10140f;
+    border: 1px solid #2e372a;
+    border-radius: 2px;
+  }
+
+  /* Subtle tactical map grid for command/skill screens */
+  .mil-grid-bg {
+    background-color: #111510;
+    background-image:
+      linear-gradient(to right, rgba(163, 177, 138, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(163, 177, 138, 0.045) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  /* Matte bunker HUD anchor over 3D WebGL viewport */
+  .hud-anchor {
+    background: rgba(15, 19, 14, 0.9);
+    border: 1.5px solid #485341;
+    border-radius: 2px;
+    box-shadow: 0 2px 0 rgba(6, 8, 5, 0.92);
+  }
+
+  /* Primary brass military action button */
+  .mil-btn-primary {
+    background: linear-gradient(180deg, #e2bf6b 0%, #bf9236 100%);
+    color: #12150f;
+    border: 2px solid #0b0d09;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 #f8e9be,
+      0 3px 0 #664912;
+  }
+
+  /* Secondary steel olive military action button */
+  .mil-btn-steel {
+    background: linear-gradient(180deg, #272f23 0%, #1c2219 100%);
+    color: #ebe4d1;
+    border: 1.5px solid #53604b;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 rgba(235, 228, 209, 0.09),
+      0 3px 0 #090b08;
+  }
+
+  /* Tactical crimson action/alert button */
+  .mil-btn-crimson {
+    background: linear-gradient(180deg, #b91c1c 0%, #8f1616 100%);
+    color: #f8f3e6;
+    border: 1.5px solid #0b0d09;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 210, 210, 0.22),
+      0 3px 0 #450a0a;
+  }
+
+  /* Crisp mechanical button feel + high-visibility brass keyboard/gamepad focus */
+  .arcade-btn {
+    transition:
+      transform 80ms cubic-bezier(0.16, 1, 0.3, 1),
+      filter 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .arcade-btn:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .arcade-btn:active:not(:disabled) {
+    transform: translateY(2px);
+  }
+
+  .arcade-btn:focus-visible {
+    outline: 2px solid #e2bf6b;
+    outline-offset: 2px;
+  }
+
+  /* Sharp matte WWII military range slider */
+  .mil-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    background: #10140f;
+    border: 1px solid #3f4a39;
+    border-radius: 1px;
+    cursor: pointer;
+  }
+
+  .mil-slider:focus-visible {
+    outline: 2px solid #e2bf6b;
+    outline-offset: 2px;
+  }
+
+  .mil-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 18px;
+    background: linear-gradient(180deg, #e8cb7d 0%, #bf9236 100%);
+    border: 1.5px solid #0b0d09;
+    border-radius: 1px;
+    box-shadow: 0 2px 0 #090b08;
+    cursor: pointer;
+  }
+
+  .mil-slider::-moz-range-thumb {
+    width: 14px;
+    height: 18px;
+    background: linear-gradient(180deg, #e8cb7d 0%, #bf9236 100%);
+    border: 1.5px solid #0b0d09;
+    border-radius: 1px;
+    box-shadow: 0 2px 0 #090b08;
+    cursor: pointer;
+  }
+}
+
+@keyframes callout-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.65);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -125%) scale(0.95);
+  }
+}
+
+.animate-callout {
+  animation: callout-pop 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes screen-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-screen-enter {
+  animation: screen-enter 140ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes score-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-score-bump {
+  animation: score-bump 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes anime-speed-pulse {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    opacity: 0.48;
+    transform: scale(1.04) rotate(2deg);
+  }
+}
+
+.animate-anime-speedlines {
+  animation: anime-speed-pulse 260ms steps(2, end) infinite;
+}
+
+@keyframes event-banner-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-event-in {
+  animation: event-banner-in 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.knafouf-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.knafouf-scroll::-webkit-scrollbar-track {
+  background: #10140f;
+}
+.knafouf-scroll::-webkit-scrollbar-thumb {
+  background: #53604b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-anime-speedlines,
+  .animate-score-bump,
+  .animate-screen-enter,
+  .animate-event-in {
+    animation: none;
+  }
+}
