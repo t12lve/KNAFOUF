@@ -5,6 +5,7 @@ import { OutcomeModal, PauseModal } from './components/ResultModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SkillTreeModal } from './components/SkillTreeModal';
 import { TitleScreen } from './components/TitleScreen';
+import { ZemmingHordeBackground } from './components/ZemmingHordeBackground';
 import { audioEngine, GAMEPLAY_TRACKS } from './game/audio';
 import { DEFAULT_GAME_SETTINGS, LEVELS } from './game/config';
 import { KnafoufEngine } from './game/engine';
@@ -139,8 +140,18 @@ export default function App() {
 
   // Unlock Web Audio eagerly on ANY first user interaction (even if ?autostart=1 skipped title!)
   useEffect(() => {
-    const unlockAny = () => {
+    const unlockAny = (e: Event) => {
       audioEngine.unlock();
+      // Clic direct sur JOUER / LANCER ou Entrée/Espace au titre : on débloque l'audio
+      // sans lancer le thème du titre, le clip d'intro knafouf.mp3 démarre au clic.
+      const target = e.target as HTMLElement | null;
+      if (target && typeof target.closest === 'function' && target.closest('[data-start="true"]')) {
+        return;
+      }
+      if (e.type === 'keydown' && screenRef.current === 'title') {
+        const code = (e as KeyboardEvent).code;
+        if (code === 'Enter' || code === 'Space') return;
+      }
       audioEngine.tryResumePendingAudio();
     };
     window.addEventListener('pointerdown', unlockAny, { passive: true });
@@ -151,17 +162,29 @@ export default function App() {
     };
   }, []);
 
-  // Play/stop the title theme cleanly based on active screen
+  // iOS Safari : bloque le pincement et le double-tap zoom sur toute la page.
+  useEffect(() => {
+    const preventZoom = (e: Event) => e.preventDefault();
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    document.addEventListener('gesturechange', preventZoom, { passive: false });
+    document.addEventListener('dblclick', preventZoom, { passive: false });
+    return () => {
+      document.removeEventListener('gesturestart', preventZoom);
+      document.removeEventListener('gesturechange', preventZoom);
+      document.removeEventListener('dblclick', preventZoom);
+    };
+  }, []);
+
+  // Le thème du titre démarre sur l'écran titre (ou au premier clic via unlockAny).
+  // Au lancement d'une partie, knafouf.mp3 sert de clip d'intro puis l'OST du niveau enchaîne.
   useEffect(() => {
     if (screen === 'title') {
       audioEngine.startTitleAudio(false);
-    } else if (screen === 'playing') {
-      audioEngine.stopTitleAudio();
     }
   }, [screen]);
 
   const launchLevelRun = useCallback(
-    (levelId: number, questIds: string[], deductQuestCost: boolean) => {
+    (levelId: number, questIds: string[], deductQuestCost: boolean, withIntroClip = false) => {
       audioEngine.unlock();
       audioEngine.stopTitleAudio();
       audioEngine.resetMusic();
@@ -191,7 +214,7 @@ export default function App() {
       setScreen('playing');
       document.body.dataset.state = 'playing';
 
-      engineRef.current?.startRun(lvl, stats, questsToRun);
+      engineRef.current?.startRun(lvl, stats, questsToRun, withIntroClip);
     },
     [],
   );
@@ -267,7 +290,7 @@ export default function App() {
           return;
         }
         e.preventDefault();
-        launchLevelRun(selectedLevelIdRef.current, selectedQuestIds, true);
+        launchLevelRun(selectedLevelIdRef.current, selectedQuestIds, true, true);
         return;
       }
 
@@ -367,12 +390,10 @@ export default function App() {
         : 'sm:max-h-[96dvh]';
 
   return (
-    <main
-      className="w-screen h-dvh flex items-center justify-center overflow-hidden"
-      style={{
-        background: '#0b0e0a',
-      }}
-    >
+    <>
+      {/* Fond de page : horde massive de Zemmings floutés vers un point hors écran */}
+      <ZemmingHordeBackground />
+      <main className="app-shell relative z-10 flex items-center justify-center overflow-hidden">
       {/* Strict Vertical Portrait Military Field Viewport (9:16 on desktop, full-bleed on mobile) */}
       <div
         className={`relative h-full w-full sm:w-auto sm:aspect-[9/16] ${cabinetHeightClass} overflow-hidden`}
@@ -391,7 +412,7 @@ export default function App() {
             save={save}
             selectedLevel={selectedLevel}
             equippedQuestCount={selectedQuestIds.length}
-            onQuickPlay={() => launchLevelRun(selectedLevelId, selectedQuestIds, true)}
+            onQuickPlay={() => launchLevelRun(selectedLevelId, selectedQuestIds, true, true)}
             onOpenPrep={() => {
               audioEngine.unlock();
               audioEngine.playUiClick();
@@ -423,7 +444,7 @@ export default function App() {
             selectedQuestIds={selectedQuestIds}
             onSelectLevel={handleSelectLevel}
             onToggleQuest={handleToggleQuest}
-            onLaunchRun={() => launchLevelRun(selectedLevelId, selectedQuestIds, true)}
+            onLaunchRun={() => launchLevelRun(selectedLevelId, selectedQuestIds, true, true)}
             onBack={handleBackToTitle}
           />
         )}
@@ -510,7 +531,30 @@ export default function App() {
             }}
           />
         )}
+        </div>
+      </main>
+
+      {/* Téléphones en paysage : le jeu est vertical, on invite à tourner l'appareil */}
+      <div className="rotate-notice" role="status" aria-live="polite">
+        <div className="flex flex-col items-center gap-3">
+          <svg
+            viewBox="0 0 64 64"
+            className="w-14 h-14"
+            aria-hidden="true"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="20" y="6" width="24" height="46" rx="5" fill="#171c15" stroke="#d4a84f" strokeWidth="3" />
+            <rect x="27" y="11" width="10" height="2.5" fill="#d4a84f" />
+            <circle cx="32" cy="45.5" r="2.2" fill="#d4a84f" />
+            <path d="M48 16 A19 19 0 0 1 51 43" stroke="#e8cb7d" strokeWidth="3" />
+            <path d="M51 35 L51 44 L42 42" stroke="#e8cb7d" strokeWidth="3" />
+          </svg>
+          <p className="font-display text-lg text-[#e8cb7d] tracking-wider">TOURNE TON TÉLÉPHONE</p>
+          <p className="text-xs font-arcade text-[#b8b19c]">KNAFOUF se joue en mode portrait.</p>
+        </div>
       </div>
-    </main>
+    </>
   );
 }

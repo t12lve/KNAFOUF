@@ -26,6 +26,24 @@ import type {
 
 export const SAVE_STORAGE_KEY = 'knafouf_save_v2';
 
+// Réglages par défaut : 720p sur téléphone pour rester fluide, 1080p ailleurs.
+function getDefaultSettingsForDevice(): GameSettings {
+  const base: GameSettings = { ...DEFAULT_GAME_SETTINGS };
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const touch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) || coarse;
+      const shortestSide = Math.min(window.screen?.width ?? 9999, window.screen?.height ?? 9999);
+      if (touch && shortestSide <= 500) {
+        return { ...base, resolution: '720p' };
+      }
+    }
+  } catch {
+    // Ignore : on garde les réglages par défaut.
+  }
+  return base;
+}
+
 export function getLevelConfig(levelId: number): LevelConfig {
   return LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
 }
@@ -389,7 +407,7 @@ export function loadSaveData(): SaveData {
       return {
         ...DEFAULT_SAVE_DATA,
         skillRanks: { ...INITIAL_SKILL_RANKS },
-        settings: { ...DEFAULT_GAME_SETTINGS },
+        settings: getDefaultSettingsForDevice(),
       };
     }
     const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
@@ -397,7 +415,7 @@ export function loadSaveData(): SaveData {
       return {
         ...DEFAULT_SAVE_DATA,
         skillRanks: { ...INITIAL_SKILL_RANKS },
-        settings: { ...DEFAULT_GAME_SETTINGS },
+        settings: getDefaultSettingsForDevice(),
       };
     }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
@@ -425,7 +443,7 @@ export function loadSaveData(): SaveData {
     return {
       ...DEFAULT_SAVE_DATA,
       skillRanks: { ...INITIAL_SKILL_RANKS },
-      settings: { ...DEFAULT_GAME_SETTINGS },
+      settings: getDefaultSettingsForDevice(),
     };
   }
 }

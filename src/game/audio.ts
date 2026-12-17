@@ -11,6 +11,17 @@ const encodeAssetPath = (path: string): string =>
   `${BASE_URL}${path.split('/').map(encodeURIComponent).join('/')}`;
 
 const TITLE_AUDIO_URL = encodeAssetPath('Knafouf_theme.mp3');
+const INTRO_CLIP_URL = encodeAssetPath('knafouf.mp3');
+
+// Volume des musiques MP3 : niveau confortable (environ -6 dBFS au réglage par défaut),
+// indépendant du compresseur réservé aux SFX.
+const MUSIC_OUTPUT_TRIM = 0.65;
+// Le clip d'intro knafouf.mp3 est plus fort que les musiques (~ -15 dB moyen contre ~ -18 dB) :
+// on l'atténue pour rester confortable.
+const INTRO_CLIP_TRIM = 0.6;
+// Sécurité : si le clip d'intro ne se termine pas (erreur réseau, etc.), l'OST démarre quand même.
+const INTRO_CLIP_FALLBACK_MS = 14000;
+const INTRO_CLIP_NAME = 'Intro Knafouf';
 
 export interface MusicTrackDefinition {
   id: string;
@@ -58,7 +69,20 @@ class KnafoufAudioEngine {
   private gameplayAudioTrackIndex = -1;
   private gameplayMusicWanted = false;
   private gameplayMusicPaused = false;
-  private gameplayFadeTimer: number | null = null;
+
+  // Clip d'intro knafouf.mp3 : démarre au clic sur JOUER, l'OST du niveau enchaîne à sa fin.
+  private introClipAudio: HTMLAudioElement | null = null;
+  private introClipRouted = false;
+  private introClipGain: GainNode | null = null;
+  private introActive = false;
+  private introClipFallbackTimer: number | null = null;
+
+  // Musiques MP3 routees dans Web Audio (volume controlable aussi sur iOS)
+  private mediaMusicGain: GainNode | null = null;
+  private titleRouted = false;
+  private gameplayRouted = false;
+  private mediaFadeFactor = 1;
+  private mediaFadeTimer: number | null = null;
 
   private computeMasterTarget(): number {
     return this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol)) * 0.74;
@@ -72,7 +96,54 @@ class KnafoufAudioEngine {
     if (this.muted) return 0;
     const master = Math.max(0, Math.min(1, this.masterVol));
     const music = Math.max(0, Math.min(1, this.musicVol));
-    return master * music;
+    return master * music * MUSIC_OUTPUT_TRIM;
+  }
+
+  private computeMediaMusicGain(): number {
+    return this.computeHtmlMusicVolume() * this.mediaFadeFactor;
+  }
+
+  private applyMediaGain(): void {
+    if (this.ctx && this.mediaMusicGain) {
+      this.mediaMusicGain.gain.setValueAtTime(this.computeMediaMusicGain(), this.ctx.currentTime);
+    }
+  }
+
+  /**
+   * Route un element HTMLAudioElement dans le graphe Web Audio.
+   * Indispensable sur iOS : le volume d'un media HTML y est en lecture seule.
+   */
+  private connectMediaElement(el: HTMLAudioElement, kind: 'title' | 'gameplay'): boolean {
+    if (!this.ctx || !this.mediaMusicGain) return false;
+    if (kind === 'title' && this.titleRouted) return true;
+    if (kind === 'gameplay' && this.gameplayRouted) return true;
+    try {
+      const source = this.ctx.createMediaElementSource(el);
+      source.connect(this.mediaMusicGain);
+      if (kind === 'title') this.titleRouted = true;
+      else this.gameplayRouted = true;
+      el.volume = 1;
+      el.muted = false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Route le clip d'intro via son propre gain (atténué) puis le bus musique. */
+  private connectIntroClip(el: HTMLAudioElement): boolean {
+    if (!this.ctx || !this.mediaMusicGain || !this.introClipGain) return false;
+    if (this.introClipRouted) return true;
+    try {
+      const source = this.ctx.createMediaElementSource(el);
+      source.connect(this.introClipGain);
+      this.introClipRouted = true;
+      el.volume = 1;
+      el.muted = false;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public unlock(): void {
@@ -104,6 +175,19 @@ class KnafoufAudioEngine {
       this.sfxBus.connect(this.masterGain);
       this.masterGain.connect(compressor);
       compressor.connect(this.ctx.destination);
+
+      // Bus des musiques MP3 : GainNode dedie relie directement a la sortie.
+      // (Le compresseur est reserve aux SFX ; sur iOS el.volume est en lecture seule.)
+      this.mediaMusicGain = this.ctx.createGain();
+      this.mediaMusicGain.gain.setValueAtTime(this.computeMediaMusicGain(), this.ctx.currentTime);
+      this.mediaMusicGain.connect(this.ctx.destination);
+      // Gain attenue du clip d'intro (knafouf.mp3), branche sur le bus musique.
+      this.introClipGain = this.ctx.createGain();
+      this.introClipGain.gain.setValueAtTime(INTRO_CLIP_TRIM, this.ctx.currentTime);
+      this.introClipGain.connect(this.mediaMusicGain);
+      if (this.titleAudio) this.connectMediaElement(this.titleAudio, 'title');
+      if (this.gameplayAudio) this.connectMediaElement(this.gameplayAudio, 'gameplay');
+      if (this.introClipAudio) this.connectIntroClip(this.introClipAudio);
 
       this.createNoiseBuffer();
     }
@@ -142,18 +226,35 @@ class KnafoufAudioEngine {
     }
 
     const musicVolume = this.computeHtmlMusicVolume();
-    if (this.titleAudio) {
+    // Pistes routees dans Web Audio : le gain est pilote par mediaMusicGain.
+    this.applyMediaGain();
+    if (this.titleAudio && !this.titleRouted) {
       this.titleAudio.volume = musicVolume;
       this.titleAudio.muted = this.muted || musicVolume <= 0.001;
     }
-    if (this.gameplayAudio) {
+    if (this.gameplayAudio && !this.gameplayRouted) {
+      this.gameplayAudio.volume = musicVolume;
       this.gameplayAudio.muted = this.muted || musicVolume <= 0.001;
-      // Pendant un fondu de fin de partie, le volume est piloté par le fondu.
-      if (this.gameplayFadeTimer === null) {
-        this.gameplayAudio.volume = musicVolume;
-      }
     }
-    // Reprend la lecture après une réactivation du son.
+    if (this.introClipAudio && !this.introClipRouted) {
+      this.introClipAudio.volume = musicVolume * INTRO_CLIP_TRIM;
+      this.introClipAudio.muted = this.muted || musicVolume <= 0.001;
+    }
+    // Reprend la lecture apres une reactivation du son.
+    this.resumeActivePlayback();
+  }
+
+  private resumeActivePlayback(): void {
+    // Aucune reprise pendant un fondu de fin de partie (sinon un clic relancerait le clip terminé).
+    if (this.mediaFadeTimer !== null) return;
+    if (this.introActive) {
+      const el = this.introClipAudio;
+      if (el && el.paused && !this.gameplayMusicPaused && !this.muted) {
+        this.applyMediaGain();
+        this.playElement(el, this.introClipRouted);
+      }
+      return;
+    }
     this.playGameplayAudio();
     if (this.titleAudioWanted && this.titleAudio && this.titleAudio.paused) {
       this.startTitleAudio(false);
@@ -181,21 +282,31 @@ class KnafoufAudioEngine {
       el.preload = 'auto';
       el.loop = true;
       this.titleAudio = el;
+      this.connectMediaElement(el, 'title');
     }
     return this.titleAudio;
   }
 
-  private playElement(el: HTMLAudioElement): void {
-    const volume = this.computeHtmlMusicVolume();
-    el.volume = volume;
-    el.muted = this.muted || volume <= 0.001;
+  private playElement(el: HTMLAudioElement, routed: boolean): Promise<void> | null {
+    if (routed) {
+      el.volume = 1;
+      el.muted = false;
+    } else {
+      const trim = el === this.introClipAudio ? INTRO_CLIP_TRIM : 1;
+      const volume = this.computeHtmlMusicVolume() * trim;
+      el.volume = volume;
+      el.muted = this.muted || volume <= 0.001;
+    }
     const p = el.play();
     if (p && typeof p.then === 'function') {
       p.catch(() => {});
+      return p;
     }
+    return null;
   }
 
   public startTitleAudio(forceRestart = false): void {
+    if (this.introActive) return;
     const el = this.ensureTitleAudio();
     if (!el) return;
     this.titleAudioWanted = true;
@@ -203,11 +314,12 @@ class KnafoufAudioEngine {
       el.currentTime = 0;
     }
     if (this.muted) {
-      el.muted = true;
+      if (!this.titleRouted) el.muted = true;
       return;
     }
     if (!forceRestart && !el.paused) return;
-    this.playElement(el);
+    this.applyMediaGain();
+    this.playElement(el, this.titleRouted);
   }
 
   public tryResumePendingTitleAudio(): void {
@@ -218,7 +330,7 @@ class KnafoufAudioEngine {
 
   public tryResumePendingAudio(): void {
     this.tryResumePendingTitleAudio();
-    this.playGameplayAudio();
+    this.resumeActivePlayback();
   }
 
   public stopTitleAudio(): void {
@@ -226,8 +338,28 @@ class KnafoufAudioEngine {
     if (this.titleAudio) {
       this.titleAudio.pause();
       this.titleAudio.currentTime = 0;
+      if (!this.titleRouted) this.titleAudio.volume = this.computeHtmlMusicVolume();
     }
   }
+
+  private ensureIntroClipAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.introClipAudio) {
+      const el = new Audio(INTRO_CLIP_URL);
+      el.preload = 'auto';
+      el.loop = false;
+      el.addEventListener('ended', this.onIntroClipEnded);
+      this.introClipAudio = el;
+      this.connectIntroClip(el);
+    }
+    return this.introClipAudio;
+  }
+
+  private onIntroClipEnded = (): void => {
+    if (!this.introActive || this.mediaFadeTimer !== null) return;
+    // Fin du clip d'intro : l'OST du niveau enchaîne.
+    this.startGameplayTrack(this.activeTrackIndex);
+  };
 
   private ensureGameplayAudio(trackIndex: number): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
@@ -238,6 +370,7 @@ class KnafoufAudioEngine {
       el.preload = 'auto';
       el.loop = true;
       this.gameplayAudio = el;
+      this.connectMediaElement(el, 'gameplay');
     }
     if (this.gameplayAudioTrackIndex !== trackIndex) {
       this.gameplayAudioTrackIndex = trackIndex;
@@ -253,61 +386,143 @@ class KnafoufAudioEngine {
     const volume = this.computeHtmlMusicVolume();
     if (this.muted || volume <= 0.001) return;
     if (!el.paused) {
-      // Lecture déjà en cours (ex. fondu annulé par un changement de piste) : on restaure le volume.
-      el.volume = volume;
+      // Lecture deja en cours (ex. fondu annule par un changement de piste) : on restaure le volume.
+      if (this.gameplayRouted) this.applyMediaGain();
+      else el.volume = volume;
       return;
     }
-    this.playElement(el);
+    this.applyMediaGain();
+    this.playElement(el, this.gameplayRouted);
   }
 
-  private cancelGameplayFade(): void {
-    if (this.gameplayFadeTimer !== null && typeof window !== 'undefined') {
-      window.clearInterval(this.gameplayFadeTimer);
+  private cancelIntroFallback(): void {
+    if (this.introClipFallbackTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.introClipFallbackTimer);
     }
-    this.gameplayFadeTimer = null;
+    this.introClipFallbackTimer = null;
   }
 
-  /** Coupe la musique de jeu en fondu descendant, sans arrêt sec. */
+  private cancelMediaFade(): void {
+    if (this.mediaFadeTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.mediaFadeTimer);
+    }
+    this.mediaFadeTimer = null;
+  }
+
+  private activeMusicElement(): HTMLAudioElement | null {
+    return this.introActive ? this.introClipAudio : this.gameplayAudio;
+  }
+
+  private isActiveMusicRouted(): boolean {
+    return this.introActive ? this.introClipRouted : this.gameplayRouted;
+  }
+
+  /**
+   * Lance la musique d'un niveau. Si withIntroClip est vrai (clic sur JOUER / LANCER),
+   * le clip d'intro knafouf.mp3 demarre immediatement ; l'OST du niveau enchaine a sa fin.
+   */
+  public startRunMusic(levelId: number, withIntroClip = false): MusicTrackDefinition {
+    const index = ((levelId - 1) % GAMEPLAY_TRACKS.length + GAMEPLAY_TRACKS.length) % GAMEPLAY_TRACKS.length;
+    this.activeTrackIndex = index;
+    if (!withIntroClip) {
+      this.startGameplayTrack(index);
+      return GAMEPLAY_TRACKS[index];
+    }
+    this.stopGameplayMusic();
+    const el = this.ensureIntroClipAudio();
+    if (!el || typeof window === 'undefined') {
+      this.startGameplayTrack(index);
+      return GAMEPLAY_TRACKS[index];
+    }
+    this.titleAudioWanted = false;
+    this.introActive = true;
+    this.mediaFadeFactor = 1;
+    this.applyMediaGain();
+    try {
+      el.currentTime = 0;
+    } catch {
+      // Media pas encore charge : la lecture demarre au debut.
+    }
+    const p = this.playElement(el, this.introClipRouted);
+    if (p) {
+      p.catch(() => {
+        if (this.introActive && this.introClipAudio === el) {
+          this.startGameplayTrack(index);
+        }
+      });
+    }
+    this.cancelIntroFallback();
+    this.introClipFallbackTimer = window.setTimeout(() => {
+      this.introClipFallbackTimer = null;
+      if (this.introActive && this.mediaFadeTimer === null) {
+        this.startGameplayTrack(index);
+      }
+    }, INTRO_CLIP_FALLBACK_MS);
+    return GAMEPLAY_TRACKS[index];
+  }
+
+  /** Coupe la musique active (OST ou clip d'intro) en fondu descendant, sans arret sec. */
   public fadeOutGameplayMusic(durationMs = 1400): void {
-    this.cancelGameplayFade();
-    const el = this.gameplayAudio;
+    this.cancelIntroFallback();
+    this.cancelMediaFade();
+    const el = this.activeMusicElement();
+    const routed = this.isActiveMusicRouted();
+    const trim = this.introActive ? INTRO_CLIP_TRIM : 1;
     if (!el || el.paused || typeof window === 'undefined') {
       this.stopGameplayMusic();
       return;
     }
     this.gameplayMusicWanted = false;
     this.gameplayMusicPaused = false;
-    const startVolume = el.volume;
     const startedAt = Date.now();
     const duration = Math.max(1, durationMs);
-    this.gameplayFadeTimer = window.setInterval(() => {
-      const current = this.gameplayAudio;
+    this.mediaFadeTimer = window.setInterval(() => {
+      const current = this.activeMusicElement();
       if (!current) {
-        this.cancelGameplayFade();
+        this.cancelMediaFade();
         return;
       }
       const progress = Math.min(1, (Date.now() - startedAt) / duration);
-      const curve = (1 - progress) * (1 - progress);
-      current.volume = Math.max(0, Math.min(1, startVolume * curve));
+      this.mediaFadeFactor = (1 - progress) * (1 - progress);
+      this.applyMediaGain();
+      if (!routed) {
+        current.volume = Math.max(0, Math.min(1, this.computeHtmlMusicVolume() * trim * this.mediaFadeFactor));
+      }
       if (progress >= 1) {
-        this.cancelGameplayFade();
+        this.cancelMediaFade();
         current.pause();
         current.currentTime = 0;
-        current.volume = this.computeHtmlMusicVolume();
+        if (!routed) current.volume = this.computeHtmlMusicVolume() * trim;
+        this.introActive = false;
+        this.mediaFadeFactor = 1;
+        this.applyMediaGain();
       }
     }, 30);
   }
 
   private startGameplayTrack(trackIndex: number): void {
-    this.cancelGameplayFade();
+    const wasIntro = this.introActive;
+    this.cancelIntroFallback();
+    this.cancelMediaFade();
+    this.introActive = false;
+    if (wasIntro && this.introClipAudio) {
+      // Changement de piste ou fin du clip d'intro : knafouf.mp3 laisse la place a l'OST.
+      this.introClipAudio.pause();
+      this.introClipAudio.currentTime = 0;
+      if (!this.introClipRouted) {
+        this.introClipAudio.volume = this.computeHtmlMusicVolume() * INTRO_CLIP_TRIM;
+      }
+    }
+    this.mediaFadeFactor = 1;
     this.gameplayMusicWanted = true;
     this.gameplayMusicPaused = false;
     const el = this.ensureGameplayAudio(trackIndex);
     if (!el) return;
+    this.applyMediaGain();
     try {
       el.currentTime = 0;
     } catch {
-      // Média pas encore chargé : la lecture démarre au début.
+      // Media pas encore charge : la lecture demarre au debut.
     }
     this.playGameplayAudio();
   }
@@ -325,28 +540,45 @@ class KnafoufAudioEngine {
   }
 
   public getActiveTrackName(): string {
+    if (this.introActive) return INTRO_CLIP_NAME;
     return GAMEPLAY_TRACKS[this.activeTrackIndex]?.name ?? GAMEPLAY_TRACKS[0].name;
   }
 
   public setGameplayMusicPaused(paused: boolean): void {
     this.gameplayMusicPaused = paused;
-    const el = this.gameplayAudio;
+    const el = this.activeMusicElement();
     if (!el) return;
     if (paused) {
       el.pause();
+      return;
+    }
+    if (this.introActive) {
+      this.applyMediaGain();
+      this.playElement(el, this.introClipRouted);
     } else {
       this.playGameplayAudio();
     }
   }
 
   public stopGameplayMusic(): void {
-    this.cancelGameplayFade();
+    this.cancelIntroFallback();
+    this.cancelMediaFade();
     this.gameplayMusicWanted = false;
     this.gameplayMusicPaused = false;
+    this.introActive = false;
+    this.mediaFadeFactor = 1;
+    this.applyMediaGain();
     if (this.gameplayAudio) {
       this.gameplayAudio.pause();
       this.gameplayAudio.currentTime = 0;
-      this.gameplayAudio.volume = this.computeHtmlMusicVolume();
+      if (!this.gameplayRouted) this.gameplayAudio.volume = this.computeHtmlMusicVolume();
+    }
+    if (this.introClipAudio) {
+      this.introClipAudio.pause();
+      this.introClipAudio.currentTime = 0;
+      if (!this.introClipRouted) {
+        this.introClipAudio.volume = this.computeHtmlMusicVolume() * INTRO_CLIP_TRIM;
+      }
     }
   }
 

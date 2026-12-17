@@ -270,6 +270,7 @@ export class KnafoufEngine {
   private swipeLine!: THREE.Line;
   private swipeLineGeo!: THREE.BufferGeometry;
   private pointerDown = false;
+  private activePointerId: number | null = null;
   private lastPointerWorld = new THREE.Vector3();
   private hasLastPointer = false;
   private swipeSoundCooldown = 0;
@@ -342,6 +343,8 @@ export class KnafoufEngine {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
+    // iOS / Android : le canvas capte le glissement du doigt sans faire défiler la page.
+    this.renderer.domElement.style.touchAction = 'none';
     this.renderer.domElement.dataset.testid = 'game-canvas';
     this.renderer.domElement.dataset.renderRes = `${this.renderer.domElement.width}x${this.renderer.domElement.height}`;
     container.appendChild(this.renderer.domElement);
@@ -1144,6 +1147,7 @@ export class KnafoufEngine {
     level: LevelConfig,
     stats: ComputedPlayerStats,
     equippedQuestIds: string[],
+    withIntroClip = false,
   ): void {
     this.level = level;
     this.stats = stats;
@@ -1151,8 +1155,8 @@ export class KnafoufEngine {
     this.clearHazards();
     this.clearZemmings();
 
-    // Select dedicated non-repetitive music track for this level!
-    audioEngine.selectTrackForLevel(level.id);
+    // Musique du niveau : clip d'intro knafouf.mp3 (clic sur JOUER) puis OST du niveau.
+    audioEngine.startRunMusic(level.id, withIntroClip);
 
     this.mode = 'playing';
     this.runElapsed = 0;
@@ -1223,6 +1227,7 @@ export class KnafoufEngine {
       this.mode = 'paused';
       this.keysHeld.clear();
       this.pointerDown = false;
+      this.activePointerId = null;
       audioEngine.setGameplayMusicPaused(true);
     } else if (this.mode === 'paused' && !paused) {
       this.mode = 'playing';
@@ -2756,7 +2761,16 @@ export class KnafoufEngine {
   private onPointerDown = (e: PointerEvent): void => {
     audioEngine.unlock();
     if (this.mode !== 'playing') return;
+    // Suit un seul doigt (le premier posé) : les autres doigts sont ignorés.
+    if (this.activePointerId !== null) return;
+    if (!e.isPrimary) return;
+    this.activePointerId = e.pointerId;
     this.pointerDown = true;
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture pointeur indisponible : les écouteurs window suffisent.
+    }
     const pt = this.screenToGround(e.clientX, e.clientY);
     if (pt) {
       this.lastPointerWorld.copy(pt);
@@ -2769,6 +2783,7 @@ export class KnafoufEngine {
 
   private onPointerMove = (e: PointerEvent): void => {
     if (!this.pointerDown || this.mode !== 'playing') return;
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
     const pt = this.screenToGround(e.clientX, e.clientY);
     if (!pt) return;
     if (this.hasLastPointer) {
@@ -2782,9 +2797,16 @@ export class KnafoufEngine {
     }
   };
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (e: PointerEvent): void => {
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+    this.activePointerId = null;
     this.pointerDown = false;
     this.hasLastPointer = false;
+  };
+
+  private onContextMenu = (e: Event): void => {
+    // Pas de menu contextuel ni de loupe iOS sur le canvas de jeu.
+    e.preventDefault();
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -2802,12 +2824,14 @@ export class KnafoufEngine {
   private onBlur = (): void => {
     this.keysHeld.clear();
     this.pointerDown = false;
+    this.activePointerId = null;
     this.hasLastPointer = false;
   };
 
   private bindInputListeners(): void {
     const dom = this.renderer.domElement;
     dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
@@ -2905,6 +2929,7 @@ export class KnafoufEngine {
 
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointerdown', this.onPointerDown);
+    dom.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);

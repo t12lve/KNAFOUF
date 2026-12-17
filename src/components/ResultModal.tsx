@@ -30,7 +30,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       role="dialog"
       aria-label="Jeu en pause"
     >
-      <div className="mil-panel w-full max-w-[312px] p-5 space-y-4 text-center">
+      <div className="mil-panel w-full max-w-[312px] max-h-[92dvh] overflow-y-auto knafouf-scroll p-5 space-y-4 text-center">
         <div className="pb-3 border-b border-[#2e372a]">
           <h2 className="font-display text-xl text-[#e8cb7d] tracking-wider">PAUSE</h2>
           <p className="text-xs font-arcade text-[#b8b19c] mt-1">{levelName}</p>
@@ -153,8 +153,8 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
       <div
         className={
           victory
-            ? 'victory-panel relative w-full max-w-[340px] p-4 space-y-3.5'
-            : 'mil-panel w-full max-w-[340px] p-4 space-y-3.5'
+            ? 'victory-panel relative w-full max-w-[340px] max-h-[92dvh] overflow-y-auto knafouf-scroll p-4 space-y-3.5'
+            : 'mil-panel w-full max-w-[340px] max-h-[92dvh] overflow-y-auto knafouf-scroll p-4 space-y-3.5'
         }
       >
         <div
