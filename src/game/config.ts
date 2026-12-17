@@ -451,6 +451,7 @@ export const DEFAULT_SAVE_DATA: SaveData = {
   skillRanks: { ...INITIAL_SKILL_RANKS },
   totalZemmingsAbsorbed: 0,
   muted: false,
+  tutorialCompleted: false,
   settings: { ...DEFAULT_GAME_SETTINGS },
 };
 

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Music, Pause, Volume2, VolumeX, Zap } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Music, Pause, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import type { FloatingCallout, LevelConfig, RunHudSnapshot } from '../game/types';
 
 interface GameHudProps {
@@ -7,6 +7,9 @@ interface GameHudProps {
   hud: RunHudSnapshot;
   callouts: FloatingCallout[];
   muted: boolean;
+  coachingActive: boolean;
+  onDismissCoaching: () => void;
+  onCompleteCoaching: () => void;
   onToggleMute: () => void;
   onCycleMusicTrack: () => void;
   onPause: () => void;
@@ -18,6 +21,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   hud,
   callouts,
   muted,
+  coachingActive,
+  onDismissCoaching,
+  onCompleteCoaching,
   onToggleMute,
   onCycleMusicTrack,
   onPause,
@@ -31,6 +37,62 @@ export const GameHud: React.FC<GameHudProps> = ({
   const prevMultRef = useRef(hud.multiplier);
   const [multBump, setMultBump] = useState(false);
   const [trackToast, setTrackToast] = useState<string | null>(null);
+
+  // Live First-Run Contextual Coach Timers
+  const [swipeStageUnlocked, setSwipeStageUnlocked] = useState(false);
+  const [flowStageDone, setFlowStageDone] = useState(false);
+  const [ondePromptSeen, setOndePromptSeen] = useState(false);
+  const [showOndePrompt, setShowOndePrompt] = useState(false);
+
+  const isTouchDevice = useMemo(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches
+      );
+    } catch {
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!coachingActive) return;
+    const id = window.setTimeout(() => {
+      setSwipeStageUnlocked(true);
+    }, 2200);
+    return () => window.clearTimeout(id);
+  }, [coachingActive]);
+
+  const swipedEnough = hud.hazardsFlung >= 2;
+  const inFlowStage = coachingActive && (swipedEnough || hud.flowHealth < 86) && !flowStageDone;
+
+  useEffect(() => {
+    if (!inFlowStage) return;
+    const id = window.setTimeout(() => {
+      setFlowStageDone(true);
+      onCompleteCoaching();
+    }, 6200);
+    return () => window.clearTimeout(id);
+  }, [inFlowStage, onCompleteCoaching]);
+
+  useEffect(() => {
+    if (!coachingActive && !flowStageDone) return;
+    if (shockReady && !ondePromptSeen) {
+      setOndePromptSeen(true);
+      setShowOndePrompt(true);
+    }
+  }, [coachingActive, flowStageDone, shockReady, ondePromptSeen]);
+
+  useEffect(() => {
+    if (!showOndePrompt) return;
+    if (!shockReady) {
+      setShowOndePrompt(false);
+      return;
+    }
+    const id = window.setTimeout(() => setShowOndePrompt(false), 6500);
+    return () => window.clearTimeout(id);
+  }, [showOndePrompt, shockReady]);
 
   useEffect(() => {
     if (hud.flowHealth >= ghostFlow) {
@@ -68,6 +130,47 @@ export const GameHud: React.FC<GameHudProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hud.musicTrackName]);
+
+  // Compute current contextual coach step for first-time players
+  let coachStep:
+    | {
+        stepTag: string;
+        title: string;
+        detail: string;
+        accent: string;
+        showSwipeGuide?: boolean;
+      }
+    | null = null;
+
+  if (coachingActive && !flowStageDone) {
+    if (!swipeStageUnlocked && hud.hazardsFlung === 0 && hud.flowHealth >= 86) {
+      coachStep = {
+        stepTag: 'ÉTAPE 1/3 · OBJECTIF',
+        title: `Escortez ${hud.quota} Zemmings vers la Géante`,
+        detail: 'La horde monte toute seule en haut de la piste — préparez-vous à ouvrir la voie.',
+        accent: '#e8cb7d',
+      };
+    } else if (!swipedEnough && hud.flowHealth >= 86) {
+      coachStep = {
+        stepTag: `ÉTAPE 2/3 · GESTE (${Math.min(2, hud.hazardsFlung)}/2)`,
+        title: isTouchDevice
+          ? 'Glissez du doigt sur les obstacles !'
+          : 'Balayez les obstacles à la souris (ou ← →) !',
+        detail:
+          'Éjectez tempêtes, camions, OVNI et barrages (2 coups). Glissez aussi près des égarés pour les recentrer.',
+        accent: '#e8cb7d',
+        showSwipeGuide: true,
+      };
+    } else {
+      coachStep = {
+        stepTag: 'ÉTAPE 3/3 · SURVIE',
+        title: 'Protégez la jauge SURVIE · FLOW',
+        detail:
+          'Chaque Zemming perdu ou menace laissée active vide le FLOW. S’il tombe à 0%, le secteur est perdu !',
+        accent: lowFlow ? '#f87171' : '#8fc478',
+      };
+    }
+  }
 
   return (
     <div className="absolute inset-0 z-10 pointer-events-none select-none overflow-hidden">
@@ -193,7 +296,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       <div className="relative px-3 pt-1.5 flex items-center gap-2.5">
         <div className="flex-1">
           <div className="flex items-center justify-between text-[10px] font-arcade font-bold text-[#ebe4d1] arcade-stroke-sm mb-0.5">
-            <span>ZEMMINGS</span>
+            <span>OBJECTIF · QUOTA</span>
             <span className="font-mono-num text-[#e8cb7d]" data-testid="hud-absorbed">
               {hud.absorbed}/{hud.quota}
             </span>
@@ -224,9 +327,11 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         </div>
 
-        <div className="w-[36%]">
+        <div className="w-[38%]">
           <div className="flex items-center justify-between text-[10px] font-arcade font-bold text-[#ebe4d1] arcade-stroke-sm mb-0.5">
-            <span className={lowFlow ? 'text-[#ef4444]' : 'text-[#c9c2ad]'}>FLOW</span>
+            <span className={lowFlow ? 'text-[#ef4444]' : 'text-[#c9c2ad]'}>
+              {lowFlow ? 'FLOW CRITIQUE' : 'SURVIE · FLOW'}
+            </span>
             <span className="font-mono-num">{hud.flowHealth}%</span>
           </div>
           <div
@@ -273,6 +378,84 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* Non-Blocking Live First-Run Contextual Coach (docked cleanly above bottom rail so Giantess stays 100% visible) */}
+      {coachStep && !hud.activeEvent && (
+        <div className="absolute left-3 right-3 bottom-16 z-20 pointer-events-none animate-event-in">
+          <div
+            className="px-2.5 py-2 flex items-start justify-between gap-2"
+            style={{
+              background: 'rgba(14, 18, 13, 0.93)',
+              border: `1.5px solid ${coachStep.accent}`,
+              boxShadow: '0 3px 0 rgba(7, 9, 6, 0.95)',
+            }}
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div
+                className="text-[9.5px] font-mono-num font-bold tracking-wider"
+                style={{ color: coachStep.accent }}
+              >
+                {coachStep.stepTag}
+              </div>
+              <div className="font-arcade font-bold text-xs text-[#f4eedc] leading-snug">
+                {coachStep.title}
+              </div>
+              <p className="text-[11px] text-[#c7c0ac] leading-snug">{coachStep.detail}</p>
+            </div>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onDismissCoaching();
+              }}
+              aria-label="Masquer les conseils"
+              className="pointer-events-auto arcade-btn mil-inset w-6 h-6 flex items-center justify-center text-[#9aa392] hover:text-[#f4eedc] cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Diegetic Animated Swipe Trail Hint across Playfield (Step 2 only, 100% click-through) */}
+      {coachStep?.showSwipeGuide && !hud.waveBanner && (
+        <div
+          className="absolute inset-x-6 top-[56%] -translate-y-1/2 pointer-events-none flex flex-col items-center gap-1"
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 240 44" className="w-56 h-11 overflow-visible">
+            <defs>
+              <linearGradient id="hudCoachSwipeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#e8cb7d" stopOpacity="0" />
+                <stop offset="55%" stopColor="#e8cb7d" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#fff3c4" stopOpacity="1" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M 28 26 Q 120 10 212 24"
+              fill="none"
+              stroke="#090b08"
+              strokeWidth="7"
+              strokeLinecap="round"
+              opacity="0.55"
+            />
+            <path
+              d="M 28 26 Q 120 10 212 24"
+              fill="none"
+              stroke="url(#hudCoachSwipeGrad)"
+              strokeWidth="3.5"
+              strokeDasharray="8 5"
+              strokeLinecap="round"
+            />
+            <g className="hud-coach-puck">
+              <circle cx="40" cy="24" r="9" fill="#e8cb7d" stroke="#090b08" strokeWidth="2" />
+              <path d="M 37 21 L 43 24 L 37 27 Z" fill="#12150f" />
+            </g>
+          </svg>
+        </div>
+      )}
+
       {/* Field Alert Ticker (docked cleanly above bottom rail, sharp steel borders) */}
       {hud.activeEvent && (
         <div
@@ -311,6 +494,27 @@ export const GameHud: React.FC<GameHudProps> = ({
                   background: '#d4a84f',
                 }}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Contextual Pointer when ONDE reaches 100% */}
+      {showOndePrompt && !hud.activeEvent && (
+        <div className="absolute right-3 bottom-14 z-20 pointer-events-none animate-event-in">
+          <div
+            className="px-2.5 py-1.5 text-right"
+            style={{
+              background: 'rgba(15, 19, 14, 0.95)',
+              border: '1.5px solid #d4a84f',
+              boxShadow: '0 3px 0 #090b08',
+            }}
+          >
+            <div className="font-arcade font-bold text-[11px] text-[#e8cb7d]">
+              ONDE DE JUPE PRÊTE !
+            </div>
+            <div className="text-[10px] text-[#d6cfb8]">
+              {isTouchDevice ? 'Touchez ONDE' : 'Cliquez ONDE ou [ESPACE]'} pour tout balayer
             </div>
           </div>
         </div>
@@ -363,7 +567,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div className="flex-1">
           <div className="flex items-center justify-between text-[11px] font-arcade font-bold arcade-stroke-sm mb-1">
             <span className={hud.feverActive ? 'text-[#8fc478]' : 'text-[#e8cb7d]'}>
-              {hud.feverActive ? `FEVER ${hud.feverTimeLeft.toFixed(1)}s` : 'FEVER'}
+              {hud.feverActive ? `FEVER ×2 · ${hud.feverTimeLeft.toFixed(1)}s` : 'FEVER ×2'}
             </span>
             <span className="font-mono-num text-[#f4eedc]">
               {hud.combo > 0 ? `COMBO ${hud.combo}` : `${hud.feverMeter}%`}
@@ -395,13 +599,23 @@ export const GameHud: React.FC<GameHudProps> = ({
             e.currentTarget.blur();
             onTriggerShockwave();
           }}
-          aria-label="Déclencher Onde de Jupe"
-          className={`arcade-btn pointer-events-auto h-10 px-3 font-display text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
+          aria-label={
+            shockReady
+              ? 'Déclencher Onde de Jupe — balaie toutes les menaces'
+              : `Onde de Jupe en charge : ${hud.shockwaveCharge}%`
+          }
+          className={`arcade-btn pointer-events-auto h-10 px-3 font-display text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
             shockReady ? 'mil-btn-primary' : 'mil-btn-steel'
           }`}
         >
           <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          {shockReady ? 'ONDE' : `${hud.shockwaveCharge}%`}
+          {shockReady ? (
+            <span>
+              ONDE <span className="hidden sm:inline font-arcade text-[10px]">[ESPACE]</span>
+            </span>
+          ) : (
+            <span className="font-mono-num">ONDE {hud.shockwaveCharge}%</span>
+          )}
         </button>
       </div>
     </div>

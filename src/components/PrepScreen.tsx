@@ -94,9 +94,9 @@ export const PrepScreen: React.FC<PrepScreenProps> = ({
             <p className="text-[11px] text-[#b8b19c] truncate">{activeLevel.subtitle}</p>
           </div>
           <div className="text-right shrink-0 font-mono-num">
-            <div className="text-xs font-bold text-[#e8cb7d]">Cible {activeLevel.quota}</div>
+            <div className="text-xs font-bold text-[#e8cb7d]">Quota {activeLevel.quota}</div>
             <div className="text-[10px] text-[#8d9484]">
-              Record {save.bestScores[activeLevel.id] ?? 0}
+              Record {(save.bestScores[activeLevel.id] ?? 0).toLocaleString('fr-FR')}
             </div>
           </div>
         </div>
@@ -212,6 +212,11 @@ export const PrepScreen: React.FC<PrepScreenProps> = ({
           </div>
         ) : (
           <div className="space-y-2 pb-2">
+            <p className="px-2.5 py-1.5 mil-inset text-[11px] font-arcade text-[#c9c2ad] leading-snug">
+              Misez jusqu’à {MAX_EQUIPPED_QUESTS} contrats : validez l’objectif en cours de manche
+              pour empocher la prime <strong className="text-[#8fc478]">RC</strong>, même sans finir
+              le secteur.
+            </p>
             {availableQuests.map((q) => {
               const selected = validEquipped.includes(q.id);
               const projectedCost = selected ? totalCost - q.cost : totalCost + q.cost;

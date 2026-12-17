@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { PrepScreen } from './components/PrepScreen';
 import { OutcomeModal, PauseModal } from './components/ResultModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -13,6 +14,7 @@ import {
   computePlayerStats,
   finalizeRunOutcome,
   getLevelConfig,
+  hasAffordableSkillUpgrade,
   loadSaveData,
   normalizeGameSettings,
   persistSaveData,
@@ -69,6 +71,8 @@ export default function App() {
   const [callouts, setCallouts] = useState<FloatingCallout[]>([]);
   const [outcome, setOutcome] = useState<RunOutcomeSnapshot | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [runCoachingActive, setRunCoachingActive] = useState(false);
   const [renderBufferSize, setRenderBufferSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -80,14 +84,17 @@ export default function App() {
   const selectedLevelIdRef = useRef(selectedLevelId);
   const screenRef = useRef(screen);
   const settingsOpenRef = useRef(settingsOpen);
+  const helpOpenRef = useRef(helpOpen);
 
   saveRef.current = save;
   selectedLevelIdRef.current = selectedLevelId;
   screenRef.current = screen;
   settingsOpenRef.current = settingsOpen;
+  helpOpenRef.current = helpOpen;
 
   const selectedLevel = useMemo(() => getLevelConfig(selectedLevelId), [selectedLevelId]);
   const playerStats = useMemo(() => computePlayerStats(save.skillRanks), [save.skillRanks]);
+  const hasAffordableSkill = useMemo(() => hasAffordableSkillUpgrade(save), [save]);
   const playerStatsRef = useRef(playerStats);
   playerStatsRef.current = playerStats;
 
@@ -209,6 +216,8 @@ export default function App() {
       }
 
       const stats = computePlayerStats(saveRef.current.skillRanks);
+      setRunCoachingActive(!saveRef.current.tutorialCompleted);
+      setHelpOpen(false);
       setOutcome(null);
       setCallouts([]);
       setScreen('playing');
@@ -256,9 +265,52 @@ export default function App() {
     const initialSize = engine.setResolutionPreset(saveRef.current.settings.resolution);
     setRenderBufferSize(initialSize);
 
-    // Support ?autostart=1 to skip straight to gameplay
+    // Support ?autostart=1 to skip straight to gameplay (and ?preview=victory|defeat for UI QA)
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
+    const previewMode = params.get('preview');
+    if (previewMode === 'victory' || previewMode === 'defeat') {
+      const isWin = previewMode === 'victory';
+      const demoOutcome: RunOutcomeSnapshot = {
+        victory: isWin,
+        levelId: initialLvl.id,
+        levelName: initialLvl.name,
+        score: isWin ? 18450 : 6240,
+        bestScore: 18450,
+        isNewBest: isWin,
+        starsEarned: isWin ? 3 : 0,
+        absorbed: isWin ? initialLvl.quota : Math.round(initialLvl.quota * 0.65),
+        quota: initialLvl.quota,
+        flowHealth: isWin ? 88 : 0,
+        maxCombo: isWin ? 74 : 28,
+        hazardsFlung: isWin ? 16 : 0,
+        goldAbsorbed: isWin ? 3 : 1,
+        feversTriggered: isWin ? 2 : 0,
+        elapsedSeconds: 41,
+        baseCoins: isWin ? 22 : 8,
+        levelBonusCoins: isWin ? initialLvl.completionReward : 0,
+        questBonusCoins: isWin ? 18 : 0,
+        totalCoinsAwarded: isWin ? 22 + initialLvl.completionReward + 18 : 8,
+        completedQuests: isWin
+          ? [
+              {
+                questId: 'q_starter_wave',
+                title: 'Contrat d’Échauffement',
+                type: 'absorb_total',
+                current: 110,
+                target: 110,
+                reward: 18,
+                completed: true,
+              },
+            ]
+          : [],
+        unlockedNextLevel: isWin,
+      };
+      if (isWin) {
+        setSave((prev) => ({ ...prev, reconCoins: Math.max(prev.reconCoins, 95) }));
+      }
+      setOutcome(demoOutcome);
+      setScreen('gameover');
+    } else if (params.get('autostart') === '1') {
       launchLevelRun(selectedLevelIdRef.current, ['q_starter_wave'], false);
     }
 
@@ -271,6 +323,14 @@ export default function App() {
   // Global keyboard shortcuts (Enter/Space on Title, Escape/P Pause, M Mute)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (helpOpenRef.current) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setHelpOpen(false);
+        }
+        return;
+      }
+
       if (settingsOpenRef.current) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -350,6 +410,23 @@ export default function App() {
     setSettingsOpen(true);
   };
 
+  const handleOpenHelp = () => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    setHelpOpen(true);
+  };
+
+  const handleCompleteTutorial = useCallback(() => {
+    setRunCoachingActive(false);
+    setSave((prev) => (prev.tutorialCompleted ? prev : { ...prev, tutorialCompleted: true }));
+  }, []);
+
+  const handleResetTutorial = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    setSave((prev) => ({ ...prev, tutorialCompleted: false }));
+  }, []);
+
   const handleUpdateSettings = (patch: Partial<GameSettings>) => {
     audioEngine.unlock();
     setSave((prev) => ({
@@ -372,6 +449,7 @@ export default function App() {
     audioEngine.unlock();
     audioEngine.playUiClick();
     setSettingsOpen(false);
+    setHelpOpen(false);
     setScreen('title');
     engineRef.current?.setShowcaseMode(selectedLevel);
   };
@@ -412,6 +490,8 @@ export default function App() {
             save={save}
             selectedLevel={selectedLevel}
             equippedQuestCount={selectedQuestIds.length}
+            hasAffordableSkill={hasAffordableSkill}
+            navActive={!settingsOpen && !helpOpen}
             onQuickPlay={() => launchLevelRun(selectedLevelId, selectedQuestIds, true, true)}
             onOpenPrep={() => {
               audioEngine.unlock();
@@ -423,6 +503,7 @@ export default function App() {
               audioEngine.playUiClick();
               setScreen('skills');
             }}
+            onOpenHelp={handleOpenHelp}
             onOpenSettings={handleOpenSettings}
             onToggleMute={handleToggleMute}
             onReplayTitleAudio={() => {
@@ -465,6 +546,9 @@ export default function App() {
             hud={hud}
             callouts={callouts}
             muted={save.muted}
+            coachingActive={screen === 'playing' && runCoachingActive}
+            onDismissCoaching={handleCompleteTutorial}
+            onCompleteCoaching={handleCompleteTutorial}
             onToggleMute={handleToggleMute}
             onCycleMusicTrack={() => {
               audioEngine.unlock();
@@ -483,7 +567,7 @@ export default function App() {
         )}
 
         {/* Pause Modal */}
-        {screen === 'paused' && !settingsOpen && (
+        {screen === 'paused' && !settingsOpen && !helpOpen && (
           <PauseModal
             levelName={`Niveau ${selectedLevel.id} · ${selectedLevel.name}`}
             onResume={() => {
@@ -492,15 +576,18 @@ export default function App() {
               setScreen('playing');
             }}
             onRestart={() => launchLevelRun(selectedLevelId, ['q_starter_wave'], false)}
+            onOpenHelp={handleOpenHelp}
             onOpenSettings={handleOpenSettings}
             onTitle={handleBackToTitle}
           />
         )}
 
         {/* Victory / Game Over Outcome Modal */}
-        {screen === 'gameover' && outcome && (
+        {screen === 'gameover' && outcome && !helpOpen && (
           <OutcomeModal
             outcome={outcome}
+            reconCoinsBalance={save.reconCoins}
+            hasAffordableSkill={hasAffordableSkill}
             onNextLevel={handleNextLevel}
             onRetry={() => launchLevelRun(selectedLevelId, ['q_starter_wave'], false)}
             onOpenSkills={() => {
@@ -512,6 +599,19 @@ export default function App() {
               audioEngine.playUiClick();
               setScreen('prep');
               engineRef.current?.setShowcaseMode(selectedLevel);
+            }}
+            onOpenHelp={handleOpenHelp}
+          />
+        )}
+
+        {/* Tactical Field Manual (How To Play) */}
+        {helpOpen && (
+          <HowToPlayModal
+            tutorialCompleted={save.tutorialCompleted}
+            onResetTutorial={handleResetTutorial}
+            onClose={() => {
+              audioEngine.playUiClick();
+              setHelpOpen(false);
             }}
           />
         )}

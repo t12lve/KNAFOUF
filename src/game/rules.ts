@@ -78,6 +78,10 @@ export function canPurchaseSkill(save: SaveData, skillId: SkillId): boolean {
   return save.reconCoins >= cost;
 }
 
+export function hasAffordableSkillUpgrade(save: SaveData): boolean {
+  return SKILL_NODES.some((node) => canPurchaseSkill(save, node.id));
+}
+
 export function purchaseSkill(save: SaveData, skillId: SkillId): SaveData {
   if (!canPurchaseSkill(save, skillId)) return save;
   const rank = save.skillRanks[skillId] ?? 0;
@@ -260,10 +264,14 @@ export function evaluateActiveQuests(
   return { updated, newlyCompleted };
 }
 
+export function getThreeStarComboTarget(quota: number): number {
+  return Math.min(90, Math.round(quota * 0.38));
+}
+
 export function calculateVictoryStars(flowHealth: number, maxCombo: number, quota: number): number {
   let stars = 1;
   if (flowHealth >= 55) stars += 1;
-  if (flowHealth >= 80 && maxCombo >= Math.min(90, Math.round(quota * 0.38))) {
+  if (flowHealth >= 80 && maxCombo >= getThreeStarComboTarget(quota)) {
     stars += 1;
   }
   return Math.min(3, stars);
@@ -312,6 +320,8 @@ export function finalizeRunOutcome(
       [level.id]: Math.max(prevStars, starsEarned),
     },
     totalZemmingsAbsorbed: save.totalZemmingsAbsorbed + hud.absorbed,
+    tutorialCompleted:
+      save.tutorialCompleted || victory || (hud.hazardsFlung >= 2 && hud.absorbed >= 45),
   };
 
   const outcome: RunOutcomeSnapshot = {
@@ -324,8 +334,11 @@ export function finalizeRunOutcome(
     starsEarned,
     absorbed: hud.absorbed,
     quota: level.quota,
+    flowHealth: Math.round(hud.flowHealth),
     maxCombo: hud.maxCombo,
     hazardsFlung: hud.hazardsFlung,
+    goldAbsorbed: hud.goldAbsorbed,
+    feversTriggered: hud.feversTriggered,
     elapsedSeconds,
     baseCoins,
     levelBonusCoins,
@@ -437,6 +450,10 @@ export function loadSaveData(): SaveData {
       totalZemmingsAbsorbed:
         typeof parsed.totalZemmingsAbsorbed === 'number' ? parsed.totalZemmingsAbsorbed : 0,
       muted: Boolean(parsed.muted),
+      tutorialCompleted:
+        typeof parsed.tutorialCompleted === 'boolean'
+          ? parsed.tutorialCompleted
+          : typeof parsed.totalZemmingsAbsorbed === 'number' && parsed.totalZemmingsAbsorbed >= 140,
       settings: normalizeGameSettings(parsed.settings),
     };
   } catch {

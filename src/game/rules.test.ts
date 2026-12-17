@@ -16,6 +16,8 @@ import {
   evaluateActiveQuests,
   finalizeRunOutcome,
   getSkillUpgradeCost,
+  getThreeStarComboTarget,
+  hasAffordableSkillUpgrade,
   isSkillUnlocked,
   normalizeGameSettings,
   purchaseSkill,
@@ -158,6 +160,12 @@ test('quest evaluation detects newly completed contracts and finalizeRunOutcome 
   assert.equal(outcome.totalCoinsAwarded, 16 + 25 + 73);
   assert.equal(nextSave.reconCoins, DEFAULT_SAVE_DATA.reconCoins + outcome.totalCoinsAwarded);
   assert.equal(outcome.starsEarned, 3);
+  assert.equal(outcome.flowHealth, 86);
+  assert.equal(outcome.goldAbsorbed, 2);
+  assert.equal(nextSave.tutorialCompleted, true);
+  assert.equal(hasAffordableSkillUpgrade(DEFAULT_SAVE_DATA), false);
+  assert.equal(hasAffordableSkillUpgrade(nextSave), true);
+  assert.equal(getThreeStarComboTarget(140), 53);
   assert.equal(calculateWaveIndex(70, 140, 3), 2);
 });
 

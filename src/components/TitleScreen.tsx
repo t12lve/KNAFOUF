@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Play, RotateCw, Settings, Volume2, VolumeX } from 'lucide-react';
+import { CircleHelp, Play, RotateCw, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { LevelConfig, SaveData } from '../game/types';
 import { useMenuNavigation } from './useMenuNavigation';
 
@@ -7,9 +7,12 @@ interface TitleScreenProps {
   save: SaveData;
   selectedLevel: LevelConfig;
   equippedQuestCount: number;
+  hasAffordableSkill: boolean;
+  navActive?: boolean;
   onQuickPlay: () => void;
   onOpenPrep: () => void;
   onOpenSkills: () => void;
+  onOpenHelp: () => void;
   onOpenSettings: () => void;
   onToggleMute: () => void;
   onReplayTitleAudio: () => void;
@@ -19,15 +22,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   save,
   selectedLevel,
   equippedQuestCount,
+  hasAffordableSkill,
+  navActive = true,
   onQuickPlay,
   onOpenPrep,
   onOpenSkills,
+  onOpenHelp,
   onOpenSettings,
   onToggleMute,
   onReplayTitleAudio,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  useMenuNavigation({ containerRef: rootRef, active: true });
+  useMenuNavigation({ containerRef: rootRef, active: navActive });
 
   return (
     <div
@@ -88,6 +94,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-nav-item="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenHelp();
+            }}
+            aria-label="Comment jouer — Manuel de terrain"
+            className="arcade-btn hud-anchor h-9 px-2.5 flex items-center justify-center gap-1.5 text-xs font-arcade font-bold text-[#f4eedc] cursor-pointer whitespace-nowrap"
+            style={!save.tutorialCompleted ? { borderColor: '#d4a84f', color: '#e8cb7d' } : undefined}
+          >
+            <CircleHelp className="w-3.5 h-3.5 text-[#e8cb7d] shrink-0" aria-hidden="true" />
+            Règles
+          </button>
+
           <button
             type="button"
             data-nav-item="true"
@@ -378,6 +399,25 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           )}
         </div>
 
+        {/* Immediate First-Player Premise Strip */}
+        <button
+          type="button"
+          data-nav-item="true"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenHelp();
+          }}
+          className="w-full max-w-[332px] px-2.5 py-1.5 mil-inset flex items-center justify-between gap-2 text-left cursor-pointer hover:border-[#6f7d65] transition-colors"
+        >
+          <span className="text-[11px] font-arcade text-[#d8d1bc] leading-tight truncate">
+            <strong className="text-[#e8cb7d]">Balayez</strong> les menaces ·{' '}
+            <strong className="text-[#f4eedc]">Quota {selectedLevel.quota} Zemmings</strong>
+          </span>
+          <span className="text-[10px] font-arcade font-bold text-[#e8cb7d] shrink-0 underline underline-offset-2">
+            Gestes
+          </span>
+        </button>
+
         {/* Sharp Military Command Deck */}
         <div className="w-full max-w-[332px] flex flex-col gap-2">
           <button
@@ -415,9 +455,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 e.currentTarget.blur();
                 onOpenSkills();
               }}
-              className="arcade-btn mil-btn-steel h-10 font-arcade font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer whitespace-nowrap"
+              className="arcade-btn mil-btn-steel relative h-10 font-arcade font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              style={hasAffordableSkill ? { borderColor: '#b8892c' } : undefined}
             >
               Arbre Talents
+              {hasAffordableSkill && (
+                <span
+                  className="px-1 py-0.5 text-[9px] font-mono-num font-bold bg-[#d4a84f] text-[#12150f] leading-none"
+                  title="Amélioration disponible"
+                >
+                  +1
+                </span>
+              )}
             </button>
           </div>
         </div>

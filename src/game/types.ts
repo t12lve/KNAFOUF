@@ -169,6 +169,7 @@ export interface SaveData {
   skillRanks: Record<SkillId, number>;
   totalZemmingsAbsorbed: number;
   muted: boolean;
+  tutorialCompleted: boolean;
   settings: GameSettings;
 }
 
@@ -220,8 +221,11 @@ export interface RunOutcomeSnapshot {
   starsEarned: number; // 0..3
   absorbed: number;
   quota: number;
+  flowHealth: number;
   maxCombo: number;
   hazardsFlung: number;
+  goldAbsorbed: number;
+  feversTriggered: number;
   elapsedSeconds: number;
   baseCoins: number;
   levelBonusCoins: number;
