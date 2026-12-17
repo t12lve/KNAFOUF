@@ -4,8 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   return {
+    // GitHub Pages sert le jeu sous https://t12lve.github.io/KNAFOUF/ ; le serveur de dev reste à la racine.
+    base: command === 'build' ? '/KNAFOUF/' : '/',
     plugins: [
       react(),
       tailwindcss(),

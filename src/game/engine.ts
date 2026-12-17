@@ -36,8 +36,10 @@ import type {
   RunHudSnapshot,
 } from './types';
 
-const GIANTESS_IMAGE_URL = '/assets/aistudio/Gemini_Generated_Image_f7ceb327.png';
-const TITLE_GIANTESS_IMAGE_URL = '/src/assets/images/giantess_title_lowangle_1797515274013.jpg';
+// BASE_URL vaut '/' en dev et '/KNAFOUF/' dans le build GitHub Pages.
+const ASSET_BASE_URL = import.meta.env.BASE_URL;
+const GIANTESS_IMAGE_URL = `${ASSET_BASE_URL}assets/aistudio/Gemini_Generated_Image_f7ceb327.png`;
+const TITLE_GIANTESS_IMAGE_URL = `${ASSET_BASE_URL}src/assets/images/giantess_title_lowangle_1797515274013.jpg`;
 const MAX_NORMAL_ZEMMINGS = 360;
 const MAX_GOLD_ZEMMINGS = 48;
 const MAX_PARTICLES = 260;
@@ -300,6 +302,8 @@ export class KnafoufEngine {
   private activeQuests: ActiveQuestProgress[] = [];
   private endDelayTimer = -1;
   private pendingVictory = false;
+  private victoryBurstTimer = 0;
+  private victoryBurstIndex = 0;
 
   constructor(
     container: HTMLElement,
@@ -1187,6 +1191,8 @@ export class KnafoufEngine {
     this.activeQuests = createActiveQuestProgress(equippedQuestIds);
     this.endDelayTimer = -1;
     this.pendingVictory = false;
+    this.victoryBurstTimer = 0;
+    this.victoryBurstIndex = 0;
     this.keysHeld.clear();
     this.pointerDown = false;
     this.swipePoints = [];
@@ -1739,7 +1745,7 @@ export class KnafoufEngine {
       });
       this.activeQuests = updated;
       for (const done of newlyCompleted) {
-        audioEngine.playVictoryFanfare();
+        audioEngine.playQuestCompleteFanfare();
         this.emitWorldCallout(
           `QUÊTE RÉUSSIE !`,
           0,
@@ -1846,15 +1852,22 @@ export class KnafoufEngine {
 
     this.checkFeverAndQuests();
 
-    // Victory check!
+    // Victory check! Célébration épique avant l'écran de résultat.
     if (this.absorbed >= this.level.quota && this.endDelayTimer < 0) {
       this.pendingVictory = true;
-      this.endDelayTimer = 0.55;
-      this.giantArmSlamTimer = 0.8;
-      this.giantFlashTimer = 0.35;
-      this.spawnShockwave(0, SKIRT_Z, 0x4ade80, 12);
-      this.spawnParticles(0, 0.9, SKIRT_Z, 40, 0xffd166, 8);
+      this.endDelayTimer = 1.55;
+      this.victoryBurstTimer = 0;
+      this.victoryBurstIndex = 0;
+      this.giantArmSlamTimer = 0.9;
+      this.giantFlashTimer = 0.4;
+      this.giantBounce = 0.34;
+      this.trauma = Math.min(1, this.trauma + 0.45);
+      this.spawnShockwave(0, SKIRT_Z, 0xffd166, 13);
+      this.spawnParticles(0, 0.9, SKIRT_Z, 42, 0xffd166, 8.5);
+      this.emitWorldCallout('SECTEUR CONQUIS !', 0, 2.1, -1.0, '#ffd166', 1.55);
+      audioEngine.fadeOutGameplayMusic(1450);
       audioEngine.playVictoryFanfare();
+      this.triggerHaptic(45);
     }
   }
 
@@ -1901,12 +1914,29 @@ export class KnafoufEngine {
       }
     }
 
+    // Rafales de célébration pendant le beat de victoire (anneaux, particules, éclats dorés)
+    if (this.pendingVictory && this.endDelayTimer > 0) {
+      this.victoryBurstTimer -= dt;
+      if (this.victoryBurstTimer <= 0) {
+        this.victoryBurstTimer = 0.2;
+        const colors = [0xffd166, 0x4ade80, 0xf87171, 0xfacc15, 0x60a5fa, 0xffffff];
+        const color = colors[this.victoryBurstIndex % colors.length];
+        const x = -2.8 + ((this.victoryBurstIndex * 1.37) % 5.6);
+        this.spawnShockwave(x, SKIRT_Z - 0.5, color, 7 + (this.victoryBurstIndex % 4));
+        this.spawnParticles(x, 1.2, SKIRT_Z - 0.3, 20, color, 8);
+        this.giantFlashTimer = Math.max(this.giantFlashTimer, 0.2);
+        this.giantArmSlamTimer = Math.max(this.giantArmSlamTimer, 0.45);
+        this.trauma = Math.min(0.55, this.trauma + 0.14);
+        this.victoryBurstIndex++;
+      }
+    }
+
     // Pending victory / defeat end beat
     if (this.endDelayTimer >= 0) {
       this.endDelayTimer -= dt;
       if (this.endDelayTimer <= 0) {
         this.mode = 'ended';
-        audioEngine.stopGameplayMusic();
+        // La musique de jeu a déjà été fondue (fadeOutGameplayMusic) : pas de coupure sèche.
         const snap = this.buildHudSnapshot();
         this.callbacks.onHudUpdate(snap);
         this.callbacks.onRunEnd(this.pendingVictory, snap, this.runElapsed);
@@ -2085,8 +2115,9 @@ export class KnafoufEngine {
       if (this.flowHealth <= 0 && this.endDelayTimer < 0) {
         this.flowHealth = 0;
         this.pendingVictory = false;
-        this.endDelayTimer = 0.55;
+        this.endDelayTimer = 0.7;
         this.trauma = 0.85;
+        audioEngine.fadeOutGameplayMusic(650);
         audioEngine.playDefeatSting();
       }
 

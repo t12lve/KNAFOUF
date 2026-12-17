@@ -88,6 +88,17 @@ interface OutcomeModalProps {
   onOpenPrep: () => void;
 }
 
+// Étincelles déterministes de la célébration de victoire (positions et dérives fixes).
+const VICTORY_SPARKS = Array.from({ length: 18 }, (_, i) => ({
+  left: 6 + ((i * 37) % 88),
+  top: 8 + ((i * 53) % 80),
+  dx: (i % 2 === 0 ? 1 : -1) * (22 + ((i * 29) % 74)),
+  dy: -(26 + ((i * 41) % 92)),
+  delay: (i * 133) % 1400,
+  size: 4 + (i % 3) * 2,
+  color: ['#ffe08a', '#ffd166', '#4ade80', '#ffffff'][i % 4],
+}));
+
 export const OutcomeModal: React.FC<OutcomeModalProps> = ({
   outcome,
   onNextLevel,
@@ -98,42 +109,88 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   useMenuNavigation({ containerRef: rootRef, active: true, onBack: onOpenPrep });
 
-  const hasNextLevel = outcome.victory && outcome.levelId < LEVELS.length;
+  const victory = outcome.victory;
+  const hasNextLevel = victory && outcome.levelId < LEVELS.length;
 
   return (
     <div
       ref={rootRef}
-      className="animate-screen-enter absolute inset-0 z-30 flex items-center justify-center p-4"
-      style={{ background: 'rgba(10, 12, 9, 0.9)' }}
+      className={`${
+        victory ? 'victory-overlay animate-victory-overlay' : 'animate-screen-enter'
+      } absolute inset-0 z-30 flex items-center justify-center p-4 overflow-hidden`}
+      style={victory ? undefined : { background: 'rgba(10, 12, 9, 0.9)' }}
       role="dialog"
-      aria-label={outcome.victory ? 'Victoire' : 'Fin de partie'}
+      aria-label={victory ? 'Victoire' : 'Fin de partie'}
     >
-      <div className="mil-panel w-full max-w-[340px] p-4 space-y-3.5">
-        <div className="text-center space-y-1 pb-2.5 border-b border-[#2e372a]">
-          <h2
-            className={`font-display text-2xl tracking-wide ${
-              outcome.victory ? 'text-[#8fc478]' : 'text-[#dc2626]'
-            }`}
-          >
-            {outcome.victory ? 'VICTOIRE' : 'FLOW BRISÉ'}
-          </h2>
+      {victory && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div className="victory-rays" />
+          <div className="victory-ring victory-ring-1" />
+          <div className="victory-ring victory-ring-2" />
+          <div className="victory-flash" />
+          {VICTORY_SPARKS.map((spark, i) => (
+            <span
+              key={i}
+              className="victory-spark"
+              style={
+                {
+                  left: `${spark.left}%`,
+                  top: `${spark.top}%`,
+                  width: `${spark.size}px`,
+                  height: `${spark.size}px`,
+                  background: spark.color,
+                  boxShadow: `0 0 12px 3px ${spark.color}`,
+                  animationDelay: `${spark.delay}ms`,
+                  '--dx': `${spark.dx}px`,
+                  '--dy': `${spark.dy}px`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      <div
+        className={
+          victory
+            ? 'victory-panel relative w-full max-w-[340px] p-4 space-y-3.5'
+            : 'mil-panel w-full max-w-[340px] p-4 space-y-3.5'
+        }
+      >
+        <div
+          className={`text-center space-y-1 pb-2.5 border-b ${
+            victory ? 'border-[#6b5320]' : 'border-[#2e372a]'
+          }`}
+        >
+          {victory ? (
+            <>
+              <div className="victory-kicker font-arcade font-bold">
+                SECTEUR {outcome.levelId} CONQUIS
+              </div>
+              <h2 className="victory-title font-display">VICTOIRE</h2>
+            </>
+          ) : (
+            <h2 className="font-display text-2xl tracking-wide text-[#dc2626]">FLOW BRISÉ</h2>
+          )}
           <p className="text-xs font-arcade text-[#b8b19c]">
             Niveau {outcome.levelId} · {outcome.levelName}
           </p>
 
-          {outcome.victory && (
-            <div className="flex items-center justify-center gap-1.5 pt-1" aria-label={`${outcome.starsEarned} étoiles sur 3`}>
-              {[1, 2, 3].map((s) => (
-                <Star
-                  key={s}
-                  className={`w-5 h-5 ${
-                    s <= outcome.starsEarned
-                      ? 'text-[#d4a84f] fill-[#d4a84f]'
-                      : 'text-[#394234]'
-                  }`}
-                  aria-hidden="true"
-                />
-              ))}
+          {victory && (
+            <div className="flex items-center justify-center gap-2 pt-1.5" aria-label={`${outcome.starsEarned} étoiles sur 3`}>
+              {[1, 2, 3].map((s) => {
+                const earned = s <= outcome.starsEarned;
+                return (
+                  <Star
+                    key={s}
+                    className={`${earned ? 'victory-star ' : ''}w-7 h-7 ${
+                      earned ? 'text-[#ffd166] fill-[#ffd166]' : 'text-[#4a4030] fill-[#1b1710]'
+                    }`}
+                    style={earned ? { animationDelay: `${650 + s * 140}ms` } : undefined}
+                    aria-hidden="true"
+                  />
+                );
+              })}
             </div>
           )}
         </div>
@@ -210,7 +267,7 @@ export const OutcomeModal: React.FC<OutcomeModalProps> = ({
               data-nav-item="true"
               data-default-focus="true"
               onClick={onNextLevel}
-              className="arcade-btn mil-btn-primary w-full h-11 font-display text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="arcade-btn mil-btn-primary victory-cta w-full h-11 font-display text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-[#12150f]" aria-hidden="true" />
               NIVEAU SUIVANT

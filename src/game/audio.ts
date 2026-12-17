@@ -58,6 +58,7 @@ class KnafoufAudioEngine {
   private gameplayAudioTrackIndex = -1;
   private gameplayMusicWanted = false;
   private gameplayMusicPaused = false;
+  private gameplayFadeTimer: number | null = null;
 
   private computeMasterTarget(): number {
     return this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol)) * 0.74;
@@ -141,10 +142,16 @@ class KnafoufAudioEngine {
     }
 
     const musicVolume = this.computeHtmlMusicVolume();
-    for (const el of [this.titleAudio, this.gameplayAudio]) {
-      if (!el) continue;
-      el.volume = musicVolume;
-      el.muted = this.muted || musicVolume <= 0.001;
+    if (this.titleAudio) {
+      this.titleAudio.volume = musicVolume;
+      this.titleAudio.muted = this.muted || musicVolume <= 0.001;
+    }
+    if (this.gameplayAudio) {
+      this.gameplayAudio.muted = this.muted || musicVolume <= 0.001;
+      // Pendant un fondu de fin de partie, le volume est piloté par le fondu.
+      if (this.gameplayFadeTimer === null) {
+        this.gameplayAudio.volume = musicVolume;
+      }
     }
     // Reprend la lecture après une réactivation du son.
     this.playGameplayAudio();
@@ -245,11 +252,54 @@ class KnafoufAudioEngine {
     if (!el || !this.gameplayMusicWanted || this.gameplayMusicPaused) return;
     const volume = this.computeHtmlMusicVolume();
     if (this.muted || volume <= 0.001) return;
-    if (!el.paused) return;
+    if (!el.paused) {
+      // Lecture déjà en cours (ex. fondu annulé par un changement de piste) : on restaure le volume.
+      el.volume = volume;
+      return;
+    }
     this.playElement(el);
   }
 
+  private cancelGameplayFade(): void {
+    if (this.gameplayFadeTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.gameplayFadeTimer);
+    }
+    this.gameplayFadeTimer = null;
+  }
+
+  /** Coupe la musique de jeu en fondu descendant, sans arrêt sec. */
+  public fadeOutGameplayMusic(durationMs = 1400): void {
+    this.cancelGameplayFade();
+    const el = this.gameplayAudio;
+    if (!el || el.paused || typeof window === 'undefined') {
+      this.stopGameplayMusic();
+      return;
+    }
+    this.gameplayMusicWanted = false;
+    this.gameplayMusicPaused = false;
+    const startVolume = el.volume;
+    const startedAt = Date.now();
+    const duration = Math.max(1, durationMs);
+    this.gameplayFadeTimer = window.setInterval(() => {
+      const current = this.gameplayAudio;
+      if (!current) {
+        this.cancelGameplayFade();
+        return;
+      }
+      const progress = Math.min(1, (Date.now() - startedAt) / duration);
+      const curve = (1 - progress) * (1 - progress);
+      current.volume = Math.max(0, Math.min(1, startVolume * curve));
+      if (progress >= 1) {
+        this.cancelGameplayFade();
+        current.pause();
+        current.currentTime = 0;
+        current.volume = this.computeHtmlMusicVolume();
+      }
+    }, 30);
+  }
+
   private startGameplayTrack(trackIndex: number): void {
+    this.cancelGameplayFade();
     this.gameplayMusicWanted = true;
     this.gameplayMusicPaused = false;
     const el = this.ensureGameplayAudio(trackIndex);
@@ -290,11 +340,13 @@ class KnafoufAudioEngine {
   }
 
   public stopGameplayMusic(): void {
+    this.cancelGameplayFade();
     this.gameplayMusicWanted = false;
     this.gameplayMusicPaused = false;
     if (this.gameplayAudio) {
       this.gameplayAudio.pause();
       this.gameplayAudio.currentTime = 0;
+      this.gameplayAudio.volume = this.computeHtmlMusicVolume();
     }
   }
 
@@ -692,7 +744,8 @@ class KnafoufAudioEngine {
     osc.stop(now + 0.18);
   }
 
-  public playVictoryFanfare(): void {
+  /** Petite fanfare jouée quand une quête ReconCOIN est validée en pleine partie. */
+  public playQuestCompleteFanfare(): void {
     if (!this.ready() || !this.ctx) return;
     const now = this.ctx.currentTime;
     const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -710,6 +763,202 @@ class KnafoufAudioEngine {
       osc.start(t);
       osc.stop(t + 0.46);
     });
+  }
+
+  /**
+   * Fanfare de victoire épique (~6 s) : roulement de taikos, appel de cuivres,
+   * thème héroïque en do majeur, crash de cymbales et accord final prolongé.
+   */
+  public playVictoryFanfare(): void {
+    if (!this.ready() || !this.ctx) return;
+    const ctx = this.ctx;
+    const out = this.output;
+    const t0 = ctx.currentTime + 0.03;
+
+    const taiko = (at: number, vol = 0.5, pitch = 1) => {
+      if (!ctx) return;
+      const t = t0 + at;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(150 * pitch, t);
+      osc.frequency.exponentialRampToValueAtTime(38 * pitch, t + 0.16);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.28);
+      if (this.noiseBuffer) {
+        const skin = ctx.createBufferSource();
+        skin.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(520, t);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(vol * 0.35, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        skin.connect(bp);
+        bp.connect(ng);
+        ng.connect(out);
+        skin.start(t, Math.random() * 0.2, 0.1);
+      }
+    };
+
+    const crash = (at: number, vol = 0.3, decay = 1.6) => {
+      if (!ctx || !this.noiseBuffer) return;
+      const t = t0 + at;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(5200, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(out);
+      src.start(t);
+      src.stop(t + decay + 0.05);
+    };
+
+    const brass = (freq: number, at: number, dur: number, vol = 0.26) => {
+      if (!ctx) return;
+      const t = t0 + at;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(1.1, t);
+      filter.frequency.setValueAtTime(720, t);
+      filter.frequency.exponentialRampToValueAtTime(3600, t + 0.05);
+      filter.frequency.exponentialRampToValueAtTime(1900, t + Math.max(0.12, dur * 0.85));
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.022);
+      g.gain.setValueAtTime(vol * 0.88, t + Math.max(0.05, dur * 0.7));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      [0.996, 1.005, 0.5].forEach((ratio, idx) => {
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        osc.type = idx === 2 ? 'triangle' : 'sawtooth';
+        osc.frequency.setValueAtTime(freq * ratio, t);
+        osc.connect(filter);
+        osc.start(t);
+        osc.stop(t + dur + 0.03);
+      });
+      filter.connect(g);
+      g.connect(out);
+    };
+
+    const bass = (freq: number, at: number, dur: number, vol = 0.34) => {
+      if (!ctx) return;
+      const t = t0 + at;
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const g = ctx.createGain();
+      const lp = ctx.createBiquadFilter();
+      osc.type = 'sawtooth';
+      sub.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      sub.frequency.setValueAtTime(freq, t);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      sub.connect(g);
+      g.connect(out);
+      osc.start(t);
+      sub.start(t);
+      osc.stop(t + dur + 0.03);
+      sub.stop(t + dur + 0.03);
+    };
+
+    const bell = (freq: number, at: number, vol = 0.1, dur = 0.5) => {
+      if (!ctx) return;
+      const t = t0 + at;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    };
+
+    // 1) Montée : roulement de taikos et appel de cuivres
+    taiko(0.0, 0.46, 0.85);
+    taiko(0.14, 0.3, 0.95);
+    taiko(0.26, 0.36, 1.0);
+    taiko(0.38, 0.42, 1.05);
+    taiko(0.48, 0.48, 1.1);
+    taiko(0.56, 0.54, 1.12);
+    taiko(0.64, 0.6, 1.15);
+    taiko(0.71, 0.68, 1.18);
+    brass(392.0, 0.0, 0.18, 0.18);
+    brass(523.25, 0.16, 0.18, 0.2);
+    brass(659.25, 0.32, 0.18, 0.22);
+    brass(783.99, 0.48, 0.34, 0.26);
+
+    // 2) Thème héroïque (do majeur) : cuivres, basses et taikos
+    const beat = 0.36;
+    const b0 = 0.86;
+    crash(b0, 0.22, 1.5);
+    taiko(b0, 0.66, 0.9);
+    bass(130.81, b0, beat * 1.9, 0.34);
+    // C : E5 - G5 - C6
+    brass(659.25, b0, beat * 0.8, 0.27);
+    brass(783.99, b0 + beat, beat * 0.8, 0.28);
+    brass(1046.5, b0 + beat * 2, beat * 1.9, 0.31);
+    brass(783.99, b0 + beat * 2, beat * 1.9, 0.16);
+    taiko(b0 + beat * 2, 0.62, 0.96);
+    // F : accord F (F4 A4 C5) sous le C6 tenu
+    bass(174.61, b0 + beat * 2, beat * 1.9, 0.32);
+    brass(349.23, b0 + beat * 2, beat * 1.9, 0.13);
+    brass(440.0, b0 + beat * 2, beat * 1.9, 0.13);
+    brass(523.25, b0 + beat * 2, beat * 1.9, 0.13);
+    // G : A5 - B5 - C6 (montée vers la finale)
+    bass(196.0, b0 + beat * 4, beat * 3.6, 0.33);
+    brass(392.0, b0 + beat * 4, beat * 1.8, 0.14);
+    brass(493.88, b0 + beat * 4, beat * 1.8, 0.14);
+    brass(587.33, b0 + beat * 4, beat * 1.8, 0.14);
+    taiko(b0 + beat * 4, 0.58, 0.92);
+    brass(880.0, b0 + beat * 4, beat * 0.8, 0.27);
+    brass(987.77, b0 + beat * 5, beat * 0.8, 0.29);
+    brass(1046.5, b0 + beat * 6, beat * 0.8, 0.31);
+    taiko(b0 + beat * 6, 0.6, 0.98);
+
+    // 3) Apothéose finale : accord de do majeur tenu + crash + timbales + cloches
+    const fin = b0 + beat * 7;
+    crash(fin, 0.36, 2.6);
+    taiko(fin, 0.9, 0.8);
+    taiko(fin + 0.07, 0.55, 0.9);
+    taiko(fin + 0.14, 0.62, 0.95);
+    taiko(fin + 0.21, 0.7, 1.0);
+    bass(65.41, fin, 2.3, 0.36);
+    bass(130.81, fin, 2.1, 0.26);
+    brass(523.25, fin, 1.9, 0.2);
+    brass(659.25, fin, 1.9, 0.2);
+    brass(783.99, fin, 1.9, 0.22);
+    brass(1046.5, fin, 1.9, 0.32);
+    brass(261.63, fin, 1.7, 0.14);
+    brass(392.0, fin, 1.7, 0.14);
+    // Étincelles cristallines
+    bell(1046.5, fin + 0.22, 0.09, 0.6);
+    bell(1318.51, fin + 0.34, 0.09, 0.6);
+    bell(1567.98, fin + 0.46, 0.1, 0.65);
+    bell(2093.0, fin + 0.58, 0.11, 0.8);
+    bell(1318.51, fin + 0.78, 0.07, 0.6);
+    bell(1567.98, fin + 0.9, 0.07, 0.65);
+    bell(2093.0, fin + 1.02, 0.09, 0.9);
   }
 
   public playDefeatSting(): void {
